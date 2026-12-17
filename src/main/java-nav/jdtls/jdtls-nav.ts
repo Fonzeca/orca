@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -19,6 +19,26 @@ const MAX_EXTERNAL_TEXTS = 5
 const sessions = new Map<string, JdtlsSession>()
 const failedAt = new Map<string, number>()
 const warnedNoProjectView = new Set<string>()
+
+/** Settings → Java's default project view, so each new worktree gets one without copying it by hand. */
+function writeDefaultBazelProject(root: string): boolean {
+  const text = javaNavSettings().defaultBazelProject
+  if (!text?.trim()) {
+    return false
+  }
+  try {
+    mkdirSync(join(root, '.eclipse'), { recursive: true })
+    // wx: never overwrite one the user wrote meanwhile.
+    writeFileSync(join(root, '.eclipse', '.bazelproject'), `${text.trimEnd()}\n`, { flag: 'wx' })
+    console.log(
+      `[java-nav] wrote the default .eclipse/.bazelproject from Settings → Java into ${root}`
+    )
+    return true
+  } catch (error) {
+    console.warn(`[java-nav] could not write ${root}/.eclipse/.bazelproject: ${String(error)}`)
+    return false
+  }
+}
 
 const BAZEL_WORKSPACE_FILES = ['MODULE.bazel', 'WORKSPACE', 'WORKSPACE.bazel', 'REPO.bazel']
 
@@ -75,11 +95,11 @@ export async function readyJdtlsSession(
     if (!found) {
       return null
     }
-    if (missingBazelProjectView(root, found)) {
+    if (missingBazelProjectView(root, found) && !writeDefaultBazelProject(root)) {
       if (!warnedNoProjectView.has(key)) {
         warnedNoProjectView.add(key)
         console.warn(
-          `[java-nav] ${root} is a Bazel workspace without .eclipse/.bazelproject: create it listing the directories to import (Settings → Java); using the built-in index`
+          `[java-nav] ${root} is a Bazel workspace without .eclipse/.bazelproject: create it listing the directories to import, or set a default in Settings → Java; using the built-in index`
         )
       }
       return null

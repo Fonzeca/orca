@@ -16,6 +16,8 @@ export type JavaNavSettings = {
   maxMemory?: string
   /** Extra server settings as in VS Code's settings.json, e.g. {"java.import.exclusions": [...]}. */
   settingsJson?: string
+  /** Written as .eclipse/.bazelproject into a Bazel worktree that has none (the file is usually gitignored). */
+  defaultBazelProject?: string
 }
 
 /** Settings → Java, composed into GlobalSettings. */

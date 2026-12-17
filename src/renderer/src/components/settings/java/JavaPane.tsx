@@ -251,6 +251,30 @@ export function JavaPane({ settings, updateSettings }: JavaPaneProps): React.JSX
       </SettingsGroup>
 
       <SettingsGroup
+        title={t('components.settings.java.bazelProject', 'Default Bazel project view')}
+        description={t(
+          'components.settings.java.bazelProject.description',
+          "Written as .eclipse/.bazelproject into each Bazel worktree that has none, before its server starts. Code outside these directories still opens from Bazel's jars; find references only searches inside them."
+        )}
+      >
+        <div className="py-3">
+          <BlurTextarea
+            className="h-40 w-full font-mono text-xs"
+            spellCheck={false}
+            placeholder={[
+              'directories:',
+              '  src/java/com/example/service',
+              '  tests/java/com/example/service',
+              '',
+              'derive_targets_from_directories: true'
+            ].join('\n')}
+            value={java.defaultBazelProject ?? ''}
+            commit={(next) => update({ defaultBazelProject: next.trim() ? next : undefined })}
+          />
+        </div>
+      </SettingsGroup>
+
+      <SettingsGroup
         title={t('components.settings.java.serverSettings', 'Server settings (JSON)')}
         description={t(
           'components.settings.java.serverSettings.description',
