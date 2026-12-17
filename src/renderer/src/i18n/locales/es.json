@@ -25558,6 +25558,65 @@
       "integrations": {
         "hostBadgeShowing": "Mostrando integraciones de {{value0}}.",
         "hostBadgeLocalUnchanged": "Los inicios de sesión de este equipo no cambian."
+      },
+      "java": {
+        "search": {
+          "title": "Servidor de lenguaje Java",
+          "description": "jdtls, Java home, Lombok, Bazel y extensiones de Java de VS Code."
+        },
+        "status": {
+          "title": "Servidor de lenguaje"
+        },
+        "reimport": "Resincronizar proyectos",
+        "restart": "Reiniciar",
+        "enabled": {
+          "label": "Usar el servidor de lenguaje Java",
+          "description": "Ir a la definición y buscar referencias se resuelven con Eclipse JDT LS (jdtls), como en VS Code. Si está apagado, o mientras importa, Orca busca por nombre."
+        },
+        "none": "ninguno",
+        "plugins": "Plugins",
+        "notFound": "No se encontró jdtls. Instálalo (brew install jdtls) o indica su carpeta abajo y luego pulsa Reiniciar.",
+        "locations": "Ubicaciones",
+        "jdtlsHome": {
+          "label": "Carpeta de jdtls",
+          "description": "La carpeta con plugins/ y config_*. Vacía: la de Homebrew y, si no, la de la extensión de Java de VS Code."
+        },
+        "javaHome": {
+          "label": "Java home",
+          "description": "El JDK que ejecuta jdtls: 21 o posterior (las versiones recientes de jdtls piden 25). Tus proyectos pueden compilar con cualquier JDK. Vacío: el más nuevo que se encuentre."
+        },
+        "lombok": {
+          "label": "Jar de Lombok",
+          "description": "Hace que se resuelvan los getters y builders que genera Lombok. Vacío: el más nuevo de ~/.m2."
+        },
+        "memory": {
+          "label": "Memoria máxima",
+          "description": "Heap de cada servidor, como -Xmx. Los workspaces grandes de Bazel pueden necesitar 4G o más.",
+          "invalid": "Usa un tamaño como 4G o 4096M."
+        },
+        "extensions": {
+          "label": "Extensiones",
+          "description": "Plugins de jdtls, como el soporte de Bazel. Para Bazel, lista los directorios a importar en .eclipse/.bazelproject en la raíz del repositorio; sin ese archivo Orca no arranca el servidor ahí."
+        },
+        "vscode": {
+          "label": "Cargar plugins de las extensiones de VS Code",
+          "description": "Las extensiones instaladas de VS Code (o Cursor, Windsurf...) que aportan plugins de Java, igual que las carga VS Code."
+        },
+        "paths": {
+          "label": "Más plugins",
+          "description": "Uno por línea: un .jar, una carpeta de jars o la carpeta de una extensión de VS Code descomprimida (su contributes.javaExtensions)."
+        },
+        "bazelProject": {
+          "label": "Project view de Bazel por defecto",
+          "description": "Se escribe como .eclipse/.bazelproject en cada worktree de Bazel que no lo tenga, antes de arrancar su servidor. El código fuera de estos directorios igual se abre desde los jars de Bazel; buscar referencias solo busca dentro de ellos."
+        },
+        "serverSettings": {
+          "label": "Ajustes del servidor (JSON)",
+          "description": "Ajustes de Java como en el settings.json de VS Code, aplicados sobre los valores por defecto de Orca. Ejemplo: {\"java.import.exclusions\": [\"**/node_modules/**\"], \"java.bazel.log.level\": \"debug\"}"
+        },
+        "title": "Java",
+        "description": "Servidor de lenguaje Java para ir a la definición y buscar referencias.",
+        "pageDescription": "El servidor de lenguaje Java detrás de ir a la definición y buscar referencias, configurado como en VS Code. Se aplica a este equipo."
       }
     },
     "onboarding": {
@@ -26105,6 +26164,36 @@
     "mobile": {
       "web": {
         "pairFromTerminal": "Para emparejar un teléfono con este servidor, abre una terminal y ejecuta `orca pair --mobile`."
+      }
+    },
+    "statusBar": {
+      "java": {
+        "item": "Servidor de lenguaje Java",
+        "logs": {
+          "all": "Todo",
+          "info": "Info+",
+          "warn": "Avisos+",
+          "error": "Errores",
+          "copy": "Copiar",
+          "open": "Abrir carpeta de logs",
+          "empty": "Todavía no hay líneas de log."
+        },
+        "state": {
+          "off": "apagado",
+          "starting": "arrancando",
+          "syncing": "sincronizando",
+          "ready": "listo",
+          "failed": "falló",
+          "stopped": "detenido",
+          "unavailable": "no disponible",
+          "notStarted": "sin arrancar"
+        },
+        "start": "Arrancar ahora",
+        "elapsed": "En marcha hace {{time}}",
+        "readyAfter": "Listo en {{time}}",
+        "projects": "{{count}} proyectos importados",
+        "aria": "Java: {{state}}",
+        "started": "Arrancó hace {{seconds}} s"
       }
     }
   },

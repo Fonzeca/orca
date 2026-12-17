@@ -9,6 +9,7 @@ import {
   type JavaNavSettings
 } from '../../../shared/java-nav/java-nav-settings'
 
+import { javaNavLog } from './java-nav-log'
 const run = promisify(execFile)
 
 export type JdtlsInstall = {
@@ -30,6 +31,9 @@ const exe = process.platform === 'win32' ? 'java.exe' : 'java'
 
 let settings: JavaNavSettings = {}
 let cached: Promise<JdtlsInstall | null> | null = null
+/** Why the last lookup found no usable server, for the status bar. */
+let problem: string | null = null
+export const jdtlsInstallProblem = (): string | null => problem
 
 /** Settings → Java; a change makes the next lookup start over. */
 export function setJavaNavSettings(next: JavaNavSettings | undefined): void {
@@ -238,7 +242,7 @@ function bundlesAt(path: string): string[] {
 function findBundles(): string[] {
   const configured = (settings.extensionPaths ?? []).map((p) => p.trim()).filter(Boolean)
   for (const path of configured.filter((p) => !existsSync(p))) {
-    console.warn(`[java-nav] Java extension path not found: ${path}`)
+    javaNavLog('warn', `Java extension path not found: ${path}`)
   }
   const fromEditors =
     settings.vscodeExtensions === false ? [] : installedEditorExtensions().flatMap(javaExtensionsOf)
@@ -255,7 +259,7 @@ function findBundles(): string[] {
 function maxMemory(): string {
   const value = settings.maxMemory?.trim()
   if (value && !isValidJavaNavMemory(value)) {
-    console.warn(`[java-nav] ignoring Java memory "${value}" (use e.g. 2G or 4096M)`)
+    javaNavLog('warn', `ignoring Java memory "${value}" (use e.g. 2G or 4096M)`)
   }
   return value && isValidJavaNavMemory(value) ? value : DEFAULT_JAVA_NAV_MAX_MEMORY
 }
@@ -263,8 +267,9 @@ function maxMemory(): string {
 /** Looks once per settings change; null when no jdtls or no Java 21+ is installed. */
 export function findJdtlsInstall(): Promise<JdtlsInstall | null> {
   cached ??= (async () => {
+    problem = null
     if (settings.jdtlsHome?.trim() && !isDir(settings.jdtlsHome.trim())) {
-      console.warn(`[java-nav] jdtls folder from Settings not found: ${settings.jdtlsHome}`)
+      javaNavLog('warn', `jdtls folder from Settings not found: ${settings.jdtlsHome}`)
     }
     for (const candidate of serverDirCandidates()) {
       const plugins = join(candidate.serverDir, 'plugins')
@@ -277,9 +282,8 @@ export function findJdtlsInstall(): Promise<JdtlsInstall | null> {
       }
       const java = await findJava(candidate.java)
       if (!java) {
-        console.warn(
-          `[java-nav] jdtls found in ${candidate.serverDir}, but no Java 21+ to run it (Settings → Java); using the built-in index`
-        )
+        problem = `jdtls found in ${candidate.serverDir}, but no Java ${MIN_JAVA}+ to run it (set Java home in Settings → Java)`
+        javaNavLog('error', `${problem}; using the built-in index`)
         return null
       }
       const install = {
@@ -291,14 +295,14 @@ export function findJdtlsInstall(): Promise<JdtlsInstall | null> {
         bundles: findBundles(),
         maxMemory: maxMemory()
       }
-      console.log(
-        `[java-nav] jdtls ${install.serverDir} on ${java}${install.lombokJar ? `, Lombok ${install.lombokJar}` : ', no Lombok'}, ${install.maxMemory} heap, ${install.bundles.length} plugins${install.bundles.length ? `: ${install.bundles.map((b) => basename(b)).join(', ')}` : ''}`
+      javaNavLog(
+        'info',
+        `jdtls ${install.serverDir} on ${java}${install.lombokJar ? `, Lombok ${install.lombokJar}` : ', no Lombok'}, ${install.maxMemory} heap, ${install.bundles.length} plugins${install.bundles.length ? `: ${install.bundles.map((b) => basename(b)).join(', ')}` : ''}`
       )
       return install
     }
-    console.warn(
-      '[java-nav] jdtls not found (brew install jdtls, or Settings → Java); using the built-in index'
-    )
+    problem = 'jdtls not found (brew install jdtls, or set its folder in Settings → Java)'
+    javaNavLog('error', `${problem}; using the built-in index`)
     return null
   })()
   return cached

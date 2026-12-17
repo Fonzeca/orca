@@ -1,14 +1,16 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { JavaNavReference, JavaNavResult } from '../../../shared/java-nav/java-nav-ipc-types'
+import type { JavaNavSessionStatus } from '../../../shared/java-nav/java-nav-status'
 import type { FileStamp } from '../java-root-index'
 import { readDestinationTexts } from '../java-nav-destination-texts'
 import { canonicalJavaPath, javaPathKey, relativeUnderRoot } from '../java-nav-path-identity'
+import { javaNavLog } from './java-nav-log'
+import { missingBazelProjectView, writeDefaultBazelProject } from './jdtls-bazel-project-view'
 import { findJdtlsInstall, javaNavSettings, type JdtlsInstall } from './jdtls-install'
 import { withOsgiEventApi } from './jdtls-osgi-event'
-import { JdtlsSession, type LspLocation } from './jdtls-session'
+import { hashOf, JdtlsSession, type LspLocation } from './jdtls-session'
 
 // Each session is a JVM of a few hundred MB: keep only the most recently used roots alive.
 const MAX_SESSIONS = 3
@@ -18,41 +20,17 @@ const MAX_EXTERNAL_TEXTS = 5
 
 const sessions = new Map<string, JdtlsSession>()
 const failedAt = new Map<string, number>()
-const warnedNoProjectView = new Set<string>()
+/** The last status of roots whose server failed, shown until it starts again. */
+const failed = new Map<string, JavaNavSessionStatus>()
+/** Roots that will not start until the user acts (no Bazel project view). */
+const notices = new Map<string, { root: string; message: string }>()
 
-/** Settings → Java's default project view, so each new worktree gets one without copying it by hand. */
-function writeDefaultBazelProject(root: string): boolean {
-  const text = javaNavSettings().defaultBazelProject
-  if (!text?.trim()) {
-    return false
-  }
-  try {
-    mkdirSync(join(root, '.eclipse'), { recursive: true })
-    // wx: never overwrite one the user wrote meanwhile.
-    writeFileSync(join(root, '.eclipse', '.bazelproject'), `${text.trimEnd()}\n`, { flag: 'wx' })
-    console.log(
-      `[java-nav] wrote the default .eclipse/.bazelproject from Settings → Java into ${root}`
-    )
-    return true
-  } catch (error) {
-    console.warn(`[java-nav] could not write ${root}/.eclipse/.bazelproject: ${String(error)}`)
-    return false
-  }
+let statusListener: () => void = () => undefined
+/** Called on every state, progress or notice change (the IPC layer coalesces and pushes them). */
+export function onJdtlsStatusChange(listener: () => void): void {
+  statusListener = listener
 }
-
-const BAZEL_WORKSPACE_FILES = ['MODULE.bazel', 'WORKSPACE', 'WORKSPACE.bazel', 'REPO.bazel']
-
-/**
- * Without .eclipse/.bazelproject the Bazel plugin writes one that imports the whole repository,
- * which in a large monorepo takes hours: wait for the user's project view instead.
- */
-function missingBazelProjectView(root: string, install: JdtlsInstall): boolean {
-  return (
-    install.bundles.some((jar) => /bazel/i.test(basename(jar))) &&
-    BAZEL_WORKSPACE_FILES.some((name) => existsSync(join(root, name))) &&
-    !existsSync(join(root, '.eclipse', '.bazelproject'))
-  )
-}
+const changed = (): void => statusListener()
 
 function startSession(
   key: string,
@@ -60,12 +38,22 @@ function startSession(
   install: JdtlsInstall,
   dataDir: string
 ): JdtlsSession {
-  const session: JdtlsSession = new JdtlsSession(root, install, dataDir, () => {
-    failedAt.set(key, Date.now())
-    if (sessions.get(key) === session) {
-      sessions.delete(key)
-    }
-  })
+  const session: JdtlsSession = new JdtlsSession(
+    root,
+    install,
+    dataDir,
+    () => {
+      failedAt.set(key, Date.now())
+      failed.set(key, session.status())
+      if (sessions.get(key) === session) {
+        sessions.delete(key)
+      }
+      changed()
+    },
+    changed
+  )
+  failed.delete(key)
+  notices.delete(key)
   return session
 }
 
@@ -96,17 +84,19 @@ export async function readyJdtlsSession(
       return null
     }
     if (missingBazelProjectView(root, found) && !writeDefaultBazelProject(root)) {
-      if (!warnedNoProjectView.has(key)) {
-        warnedNoProjectView.add(key)
-        console.warn(
-          `[java-nav] ${root} is a Bazel workspace without .eclipse/.bazelproject: create it listing the directories to import, or set a default in Settings → Java; using the built-in index`
-        )
+      if (!notices.has(key)) {
+        const message =
+          'Bazel workspace without .eclipse/.bazelproject: create it listing the directories to import, or set a default in Settings → Java'
+        notices.set(key, { root, message })
+        javaNavLog('warn', `${message}; using the built-in index`, root)
+        changed()
       }
       return null
     }
     const install = await withOsgiEventApi(found, dataDir)
     // Another query may have started it while the install was being located.
     session = sessions.get(key) ?? startSession(key, root, install, dataDir)
+    changed()
   }
   // Re-insert: Map order is the LRU order.
   sessions.delete(key)
@@ -118,7 +108,7 @@ export async function readyJdtlsSession(
     sessions.delete(oldKey)
     old.dispose()
   }
-  return session.state === 'ready' ? session : null
+  return session.usable ? session : null
 }
 
 /** The running session of a root, if any, without starting one. */
@@ -133,12 +123,40 @@ export function disposeJdtlsSessions(): void {
   sessions.clear()
   // A restart (new settings, or asked for) should not wait out a past failure.
   failedAt.clear()
-  warnedNoProjectView.clear()
+  failed.clear()
+  notices.clear()
+  changed()
 }
 
-/** Settings → Java's view of the running servers. */
-export function jdtlsSessionStates(): { root: string; state: JdtlsSession['state'] }[] {
-  return [...sessions.values()].map((session) => ({ root: session.root, state: session.state }))
+/** Stops every server and starts the same roots again right away, with the current settings. */
+export function restartJdtlsSessions(dataDir: string): void {
+  const roots = [...sessions.values(), ...failed.values()].map((s) => s.root)
+  disposeJdtlsSessions()
+  for (const root of roots) {
+    void readyJdtlsSession(root, dataDir)
+  }
+}
+
+/** Starts a root's server now instead of on its first query, even right after a failure. */
+export function startJdtlsSession(root: string, dataDir: string): Promise<unknown> {
+  const key = javaPathKey(root)
+  failedAt.delete(key)
+  notices.delete(key)
+  return readyJdtlsSession(root, dataDir)
+}
+
+/** Running and recently failed servers, and roots waiting on the user. */
+export function jdtlsStatuses(): {
+  sessions: JavaNavSessionStatus[]
+  notices: { root: string; message: string }[]
+} {
+  return {
+    sessions: [
+      ...[...sessions.values()].map((session) => session.status()),
+      ...[...failed.entries()].filter(([key]) => !sessions.has(key)).map(([, status]) => status)
+    ],
+    notices: [...notices.values()]
+  }
 }
 
 export function reimportJdtlsSessions(): void {
@@ -149,6 +167,11 @@ export function reimportJdtlsSessions(): void {
 
 export function jdtlsDataDir(userDataDir: string): string {
   return join(userDataDir, 'java-nav-jdtls')
+}
+
+/** jdtls' own log folder of a root (its .log, with the Bazel importer's messages). */
+export function jdtlsLogsDir(root: string, dataDir: string): string {
+  return join(dataDir, 'workspaces', hashOf(root), '.metadata')
 }
 
 /** `jdt://contents/<jar>/<package>/<Class>.class?...` as `<jar>/<package path>/<Class>.java`. */

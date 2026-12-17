@@ -1,4 +1,4 @@
-import { Activity, Blocks, GitCommitHorizontal, Plug, Server } from 'lucide-react'
+import { Activity, Blocks, Coffee, GitCommitHorizontal, Plug, Server } from 'lucide-react'
 import React from 'react'
 import {
   DropdownMenu,
@@ -247,6 +247,13 @@ export function StatusBarVisibilityMenu({
         >
           <GitCommitHorizontal className="size-3.5" />
           {t('editor.gitBlame.statusBarItem', 'Git Blame')}
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuCheckboxItem
+          checked={statusBarItems.includes('java')}
+          onCheckedChange={() => toggleStatusBarItem('java')}
+        >
+          <Coffee className="size-3.5" />
+          {t('components.statusBar.java.item', 'Java language server')}
         </DropdownMenuCheckboxItem>
         {showPlugins ? (
           <>

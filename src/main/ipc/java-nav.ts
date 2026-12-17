@@ -3,8 +3,7 @@ import type { Store } from '../persistence/loading-store/store'
 import type {
   JavaNavQuery,
   JavaNavReference,
-  JavaNavResult,
-  JavaNavStatus
+  JavaNavResult
 } from '../../shared/java-nav/java-nav-ipc-types'
 import { resolveDesktopAuthorizedPath } from './filesystem/access/local-file-access-resolution'
 import { listQuickOpenFiles } from './filesystem/search/filesystem-list-files'
@@ -17,12 +16,10 @@ import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
 import { JavaRootIndex, getJavaRootIndex } from '../java-nav/java-root-index'
 import { queryJavaDefinition } from '../java-nav/java-definition-query'
 import { queryJavaReferences, type JavaTextSearch } from '../java-nav/java-references-query'
-import { findJdtlsInstall, setJavaNavSettings } from '../java-nav/jdtls/jdtls-install'
+import { registerJavaNavStatusHandlers } from './java-nav-status'
 import {
   answerWithJdtls,
   disposeJdtlsSessions,
-  jdtlsSessionStates,
-  reimportJdtlsSessions,
   jdtlsDataDir,
   peekJdtlsSession,
   readyJdtlsSession
@@ -140,24 +137,7 @@ export function registerJavaNavHandlers(store: Store): void {
     }
   }
 
-  // Settings → Java: a change restarts the servers, which pick it up on their next query.
-  setJavaNavSettings(store.getSettings().javaNav)
-  store.onSettingsChanged?.((updates, settings) => {
-    if ('javaNav' in updates) {
-      setJavaNavSettings(settings.javaNav)
-      disposeJdtlsSessions()
-    }
-  })
-  ipcMain.handle('javaNav:status', async (): Promise<JavaNavStatus> => ({
-    install: await findJdtlsInstall(),
-    sessions: jdtlsSessionStates()
-  }))
-  ipcMain.handle('javaNav:restart', () => {
-    // Looks for the install again too (e.g. jdtls was just installed).
-    setJavaNavSettings(store.getSettings().javaNav)
-    disposeJdtlsSessions()
-  })
-  ipcMain.handle('javaNav:reimport', () => reimportJdtlsSessions())
+  registerJavaNavStatusHandlers(store)
 
   ipcMain.handle('javaNav:cancel', (event, requestToken: string) => {
     if (typeof requestToken === 'string') {

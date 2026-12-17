@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type React from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { JavaNavStatus } from '../../../../../shared/java-nav/java-nav-ipc-types'
+import { useJavaNavStatus } from '../../status-bar/java/use-java-nav-status'
 import {
   DEFAULT_JAVA_NAV_MAX_MEMORY,
   isValidJavaNavMemory,
@@ -47,12 +47,8 @@ export function JavaPane({ settings, updateSettings }: JavaPaneProps): React.JSX
   const update = (patch: Partial<JavaNavSettings>): void =>
     updateSettings({ javaNav: { ...java, ...patch } })
 
-  const [status, setStatus] = useState<JavaNavStatus | null>(null)
-  const refresh = useCallback(() => {
-    void window.api.javaNav?.status().then(setStatus)
-  }, [])
-  // Settings changes restart the servers and re-locate the install: show the new result.
-  useEffect(refresh, [refresh, settings.javaNav])
+  // Pushed by main on every state change, so it stays current while servers start and sync.
+  const status = useJavaNavStatus()
 
   const jsonError = (() => {
     const parsed = parseJavaNavSettingsJson(java.settingsJson)
@@ -91,7 +87,7 @@ export function JavaPane({ settings, updateSettings }: JavaPaneProps): React.JSX
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => void window.api.javaNav?.reimport().then(refresh)}
+              onClick={() => void window.api.javaNav?.reimport()}
             >
               {t('components.settings.java.reimport', 'Resync projects')}
             </Button>
@@ -99,7 +95,7 @@ export function JavaPane({ settings, updateSettings }: JavaPaneProps): React.JSX
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => void window.api.javaNav?.restart().then(refresh)}
+              onClick={() => void window.api.javaNav?.restart()}
             >
               {t('components.settings.java.restart', 'Restart')}
             </Button>
@@ -107,7 +103,7 @@ export function JavaPane({ settings, updateSettings }: JavaPaneProps): React.JSX
         }
       >
         <SettingsSwitchRow
-          label={t('components.settings.java.enabled', 'Use the Java language server')}
+          label={t('components.settings.java.enabled.label', 'Use the Java language server')}
           description={t(
             'components.settings.java.enabled.description',
             'Go to definition and references resolve with Eclipse JDT LS (jdtls), as in VS Code. Off, or while it imports, Orca matches by name.'
@@ -142,15 +138,25 @@ export function JavaPane({ settings, updateSettings }: JavaPaneProps): React.JSX
               {status.sessions.map((session) => (
                 <p key={session.root}>
                   <span className="font-mono">{session.root}</span>: {session.state}
+                  {session.progress ? ` · ${session.progress}` : ''}
+                  {session.error ? (
+                    <span className="text-destructive"> · {session.error}</span>
+                  ) : null}
+                </p>
+              ))}
+              {status.notices.map((notice) => (
+                <p key={notice.root}>
+                  <span className="font-mono">{notice.root}</span>: {notice.message}
                 </p>
               ))}
             </>
           ) : (
-            <p>
-              {t(
-                'components.settings.java.notFound',
-                'jdtls was not found. Install it (brew install jdtls) or set its folder below, then Restart.'
-              )}
+            <p className="text-destructive">
+              {status.problem ??
+                t(
+                  'components.settings.java.notFound',
+                  'jdtls was not found. Install it (brew install jdtls) or set its folder below, then Restart.'
+                )}
             </p>
           )}
         </div>
@@ -158,7 +164,7 @@ export function JavaPane({ settings, updateSettings }: JavaPaneProps): React.JSX
 
       <SettingsGroup title={t('components.settings.java.locations', 'Locations')}>
         {pathRow(
-          t('components.settings.java.jdtlsHome', 'jdtls folder'),
+          t('components.settings.java.jdtlsHome.label', 'jdtls folder'),
           t(
             'components.settings.java.jdtlsHome.description',
             "The folder with plugins/ and config_*. Empty: Homebrew's, then the one in VS Code's Java extension."
@@ -167,7 +173,7 @@ export function JavaPane({ settings, updateSettings }: JavaPaneProps): React.JSX
           '/opt/homebrew/opt/jdtls/libexec'
         )}
         {pathRow(
-          t('components.settings.java.javaHome', 'Java home'),
+          t('components.settings.java.javaHome.label', 'Java home'),
           t(
             'components.settings.java.javaHome.description',
             'The JDK that runs jdtls: 21 or newer (recent jdtls needs 25). Your projects can build with any JDK. Empty: the newest found.'
@@ -176,7 +182,7 @@ export function JavaPane({ settings, updateSettings }: JavaPaneProps): React.JSX
           '/opt/homebrew/opt/openjdk'
         )}
         {pathRow(
-          t('components.settings.java.lombok', 'Lombok jar'),
+          t('components.settings.java.lombok.label', 'Lombok jar'),
           t(
             'components.settings.java.lombok.description',
             'Makes Lombok-generated getters and builders resolve. Empty: the newest in ~/.m2.'
@@ -185,7 +191,7 @@ export function JavaPane({ settings, updateSettings }: JavaPaneProps): React.JSX
           '~/.m2/repository/org/projectlombok/lombok/1.18.36/lombok-1.18.36.jar'
         )}
         <SettingsRow
-          label={t('components.settings.java.memory', 'Maximum memory')}
+          label={t('components.settings.java.memory.label', 'Maximum memory')}
           description={t(
             'components.settings.java.memory.description',
             'Heap of each server, like -Xmx. Large Bazel workspaces may need 4G or more.'
@@ -210,14 +216,14 @@ export function JavaPane({ settings, updateSettings }: JavaPaneProps): React.JSX
       </SettingsGroup>
 
       <SettingsGroup
-        title={t('components.settings.java.extensions', 'Extensions')}
+        title={t('components.settings.java.extensions.label', 'Extensions')}
         description={t(
           'components.settings.java.extensions.description',
           'jdtls plugins, such as Bazel support. For Bazel, list the directories to import in .eclipse/.bazelproject at the repository root; without it Orca does not start the server there.'
         )}
       >
         <SettingsSwitchRow
-          label={t('components.settings.java.vscode', 'Load plugins from VS Code extensions')}
+          label={t('components.settings.java.vscode.label', 'Load plugins from VS Code extensions')}
           description={t(
             'components.settings.java.vscode.description',
             'Installed VS Code (or Cursor, Windsurf...) extensions that contribute Java plugins, as VS Code loads them.'
@@ -227,7 +233,7 @@ export function JavaPane({ settings, updateSettings }: JavaPaneProps): React.JSX
         />
         <SettingsRow
           alignTop
-          label={t('components.settings.java.paths', 'More plugins')}
+          label={t('components.settings.java.paths.label', 'More plugins')}
           description={t(
             'components.settings.java.paths.description',
             'One per line: a .jar, a folder of jars, or an unpacked VS Code extension folder (its contributes.javaExtensions).'
@@ -251,7 +257,7 @@ export function JavaPane({ settings, updateSettings }: JavaPaneProps): React.JSX
       </SettingsGroup>
 
       <SettingsGroup
-        title={t('components.settings.java.bazelProject', 'Default Bazel project view')}
+        title={t('components.settings.java.bazelProject.label', 'Default Bazel project view')}
         description={t(
           'components.settings.java.bazelProject.description',
           "Written as .eclipse/.bazelproject into each Bazel worktree that has none, before its server starts. Code outside these directories still opens from Bazel's jars; find references only searches inside them."
@@ -275,7 +281,7 @@ export function JavaPane({ settings, updateSettings }: JavaPaneProps): React.JSX
       </SettingsGroup>
 
       <SettingsGroup
-        title={t('components.settings.java.serverSettings', 'Server settings (JSON)')}
+        title={t('components.settings.java.serverSettings.label', 'Server settings (JSON)')}
         description={t(
           'components.settings.java.serverSettings.description',
           'Java settings as in VS Code\'s settings.json, applied over Orca\'s defaults. Example: {"java.import.exclusions": ["**/node_modules/**"], "java.bazel.log.level": "debug"}'

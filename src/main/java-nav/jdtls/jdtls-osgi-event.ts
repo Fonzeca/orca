@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import { javaNavLog } from './java-nav-log'
 import { ls, type JdtlsInstall } from './jdtls-install'
 
 const OSGI_EVENT_JAR = {
@@ -42,8 +43,9 @@ export async function withOsgiEventApi(
       mkdirSync(dataDir, { recursive: true })
       writeFileSync(jar, bytes)
     } catch (error) {
-      console.warn(
-        `[java-nav] could not fetch ${OSGI_EVENT_JAR.url} (${String(error)}); plugins that need it will not load. Download it and add it in Settings → Java.`
+      javaNavLog(
+        'error',
+        `could not fetch ${OSGI_EVENT_JAR.url} (${String(error)}); plugins that need it will not load. Download it and add it in Settings → Java.`
       )
       return install
     }

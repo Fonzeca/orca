@@ -1,4 +1,5 @@
 import type { JavaLocation } from './java-definition-targets'
+import type { JavaNavLogLine, JavaNavStatus } from './java-nav-status'
 
 export type JavaNavQuery = {
   rootPath: string
@@ -34,18 +35,6 @@ export type JavaNavResult<T> = {
   truncated?: boolean
 }
 
-/** What Settings → Java shows: the server found with the current settings, and the ones running. */
-export type JavaNavStatus = {
-  install: {
-    serverDir: string
-    java: string
-    lombokJar: string | null
-    bundles: string[]
-    maxMemory: string
-  } | null
-  sessions: { root: string; state: 'starting' | 'ready' | 'failed' | 'stopped' }[]
-}
-
 export type JavaNavApi = {
   definition: (query: JavaNavQuery) => Promise<JavaNavResult<JavaNavLocation>>
   references: (query: JavaNavQuery) => Promise<JavaNavResult<JavaNavReference>>
@@ -55,4 +44,12 @@ export type JavaNavApi = {
   restart: () => Promise<void>
   /** Re-reads the build of the running servers (a Bazel sync after editing .bazelproject). */
   reimport: () => Promise<void>
+  /** Starts the server for a worktree now instead of on its first query. */
+  start: (rootPath: string) => Promise<void>
+  /** Orca's [java-nav] lines and the tail of jdtls' log for a worktree, oldest first. */
+  logs: (rootPath: string) => Promise<JavaNavLogLine[]>
+  /** Opens jdtls' log folder (.metadata) of a worktree. */
+  openLogs: (rootPath: string) => Promise<void>
+  /** Pushed on every server state change and settings change. */
+  onStatus: (listener: (status: JavaNavStatus) => void) => () => void
 }

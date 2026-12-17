@@ -3,9 +3,12 @@ import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { mergeSettings, parseJavaNavSettingsJson } from '../../../shared/java-nav/java-nav-settings'
-import { javaNavSettings, type JdtlsInstall } from './jdtls-install'
+import type { JdtlsInstall } from './jdtls-install'
+import { serverSettings } from './jdtls-server-settings'
 import { LspConnection } from './lsp-connection'
+import { javaNavLog } from './java-nav-log'
+import { JdtlsSessionMonitor } from './jdtls-session-monitor'
+import type { JavaNavSessionStatus } from '../../../shared/java-nav/java-nav-status'
 
 export type LspRange = {
   start: { line: number; character: number }
@@ -18,42 +21,7 @@ export type WatchedFileChange = { path: string; kind: 'created' | 'changed' | 'd
 const QUERY_TIMEOUT_MS = 10_000
 const SHUTDOWN_GRACE_MS = 2000
 
-const DEFAULT_SETTINGS = {
-  java: {
-    import: {
-      maven: { enabled: true },
-      gradle: { enabled: true },
-      exclusions: [
-        '**/node_modules/**',
-        '**/.metadata/**',
-        '**/archetype-resources/**',
-        '**/META-INF/maven/**',
-        // Editor tooling and Bazel's output symlinks are not the user's projects.
-        '**/.vscode/**',
-        '**/bazel-*/**'
-      ],
-      // Eclipse's .project/.classpath/.settings go to jdtls' own data folder, not the user's repo.
-      generatesMetadataFilesAtProjectRoot: false
-    },
-    configuration: { updateBuildConfiguration: 'automatic' },
-    maven: { downloadSources: true },
-    // Navigation needs the Java model, not class files: no build output written into the project.
-    autobuild: { enabled: false },
-    references: { includeDecompiledSources: true }
-  }
-}
-
-/** The defaults under Settings → Java's server settings JSON. */
-function serverSettings(): Record<string, unknown> {
-  const parsed = parseJavaNavSettingsJson(javaNavSettings().settingsJson)
-  if ('error' in parsed) {
-    console.warn(`[java-nav] ignoring the Java server settings JSON: ${parsed.error}`)
-    return DEFAULT_SETTINGS
-  }
-  return mergeSettings(DEFAULT_SETTINGS, parsed.value)
-}
-
-const hashOf = (text: string): string =>
+export const hashOf = (text: string): string =>
   createHash('sha256').update(text).digest('hex').slice(0, 16)
 
 function normalizeLocations(result: unknown): LspLocation[] {
@@ -69,11 +37,10 @@ function normalizeLocations(result: unknown): LspLocation[] {
 
 /** One Eclipse JDT Language Server for one workspace root. */
 export class JdtlsSession {
-  state: 'starting' | 'ready' | 'failed' | 'stopped' = 'starting'
   private readonly child: ChildProcessWithoutNullStreams
   private readonly conn: LspConnection
   private readonly opened = new Map<string, { version: number; text: string }>()
-  private readonly startedAt = Date.now()
+  private readonly monitor: JdtlsSessionMonitor
   private readonly settings = serverSettings()
   /** jdtls' last words, for the log when it stops. */
   private stderrTail = ''
@@ -83,7 +50,9 @@ export class JdtlsSession {
     private readonly install: JdtlsInstall,
     /** Writable folder for jdtls' OSGi configuration and per-root workspace data. */
     dataDir: string,
-    private readonly onExit: () => void
+    private readonly onExit: () => void,
+    /** Any change of state, progress or error, for the status bar. */
+    onChange: () => void
   ) {
     // jdtls writes into its configuration area, which may live in a read-only install.
     const config = join(dataDir, `config-${hashOf(install.configDir)}`)
@@ -93,6 +62,7 @@ export class JdtlsSession {
     }
     const workspace = join(dataDir, 'workspaces', hashOf(root))
     mkdirSync(workspace, { recursive: true })
+    this.monitor = new JdtlsSessionMonitor(root, join(workspace, '.metadata', '.log'), onChange)
     const args = [
       '-Declipse.application=org.eclipse.jdt.ls.core.id1',
       '-Dosgi.bundles.defaultStartLevel=4',
@@ -120,19 +90,21 @@ export class JdtlsSession {
       this.stderrTail = (this.stderrTail + chunk.toString()).slice(-2000)
     })
     // jdtls' own log, with Maven import errors: <workspace>/.metadata/.log
-    console.log(`[java-nav] starting jdtls for ${root} (data ${workspace})`)
+    javaNavLog('info', `starting jdtls for ${root} (data ${workspace})`, root)
     this.conn = new LspConnection(this.child.stdout, this.child.stdin)
     this.conn.onRequest = (method, params) => this.answerServer(method, params)
     this.conn.onNotification = (method, params) => {
       const type = (params as { type?: string } | null)?.type
       if (method === 'language/status' && (type === 'ServiceReady' || type === 'Started')) {
-        if (this.state === 'starting') {
-          this.state = 'ready'
-          const seconds = Math.round((Date.now() - this.startedAt) / 1000)
-          console.log(`[java-nav] jdtls ready for ${root} after ${seconds} s`)
+        if (this.monitor.status.readyAt === undefined) {
+          const seconds = Math.round((Date.now() - this.monitor.status.startedAt) / 1000)
+          javaNavLog('info', `jdtls ready for ${root} after ${seconds} s`, root)
         }
+        this.monitor.event({ type: 'ready' })
       } else if (method === 'language/status' && type === 'Error') {
         this.fail(`error status: ${(params as { message?: string }).message ?? ''}`)
+      } else {
+        this.monitor.notification(method, params)
       }
     }
     this.child.on('exit', (code) => this.fail(`exited with code ${code}`))
@@ -163,7 +135,7 @@ export class JdtlsSession {
         bundles: this.install.bundles,
         workspaceFolders: [rootUri],
         settings: this.settings,
-        extendedClientCapabilities: { classFileContentsSupport: true }
+        extendedClientCapabilities: { classFileContentsSupport: true, progressReportProvider: true }
       }
     })
     this.conn.notify('initialized', {})
@@ -190,14 +162,30 @@ export class JdtlsSession {
     return null
   }
 
+  get state(): JavaNavSessionStatus['state'] {
+    return this.monitor.status.state
+  }
+
+  /** Answers queries: ready, or re-syncing after having been ready. */
+  get usable(): boolean {
+    const { state, readyAt } = this.monitor.status
+    return state === 'ready' || (state === 'syncing' && readyAt !== undefined)
+  }
+
+  status(): JavaNavSessionStatus {
+    return { ...this.monitor.status }
+  }
+
   private fail(reason: string): void {
     if (this.state === 'failed' || this.state === 'stopped') {
       return
     }
-    console.warn(
-      `[java-nav] jdtls stopped for ${this.root} (${reason}); using the built-in index, retrying in a minute${this.stderrTail ? `\n${this.stderrTail}` : ''}`
+    javaNavLog(
+      'error',
+      `jdtls stopped for ${this.root} (${reason}); using the built-in index, retrying in a minute${this.stderrTail ? `\n${this.stderrTail}` : ''}`,
+      this.root
     )
-    this.state = 'failed'
+    this.monitor.event({ type: 'failed' }, reason)
     this.conn.close(new Error('jdtls exited'))
     this.child.kill()
     this.onExit()
@@ -271,7 +259,7 @@ export class JdtlsSession {
 
   /** Disk changes jdtls would otherwise miss (git checkout, other editors, generators). */
   filesChanged(changes: WatchedFileChange[]): void {
-    if (this.state !== 'ready' || changes.length === 0) {
+    if (!this.usable || changes.length === 0) {
       return
     }
     const type = { created: 1, changed: 2, deleted: 3 } as const
@@ -296,11 +284,16 @@ export class JdtlsSession {
     }
     const bazel = this.install.bundles.some((jar) => /bazel/i.test(jar))
     const command = bazel ? 'java.bazel.syncProjects' : 'java.project.import'
-    console.log(`[java-nav] ${command} for ${this.root}`)
+    javaNavLog('info', `${command} for ${this.root}`, this.root)
+    this.monitor.event({ type: 'resync-started' })
     void this.conn
       .request('workspace/executeCommand', { command, arguments: [] })
-      .then(() => console.log(`[java-nav] ${command} finished for ${this.root}`))
-      .catch((error: unknown) => console.warn(`[java-nav] ${command} failed: ${String(error)}`))
+      .then(() => javaNavLog('info', `${command} finished for ${this.root}`, this.root))
+      .catch((error: unknown) => {
+        javaNavLog('error', `${command} failed: ${String(error)}`, this.root)
+        this.monitor.status.error = `${command} failed: ${String(error)}`
+      })
+      .finally(() => this.monitor.event({ type: 'resync-finished' }))
   }
 
   dispose(): void {
@@ -308,7 +301,7 @@ export class JdtlsSession {
       return
     }
     const wasRunning = this.state !== 'failed'
-    this.state = 'stopped'
+    this.monitor.event({ type: 'stopped' })
     setTimeout(() => this.child.kill(), SHUTDOWN_GRACE_MS).unref()
     if (!wasRunning) {
       this.child.kill()

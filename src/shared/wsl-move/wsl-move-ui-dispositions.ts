@@ -219,6 +219,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   '_expandedWorktreeCardPropertiesDefaulted',
   '_explorerDisplayRootMigrated',
   '_gitBlameStatusBarDefaultAdded',
+  '_javaStatusBarDefaultAdded',
   '_grokStatusBarDefaultAdded',
   '_hostWorktreeCardPropertyDefaulted',
   '_inlineAgentsDefaultedForAllUsers',

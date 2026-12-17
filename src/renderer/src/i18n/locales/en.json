@@ -17711,7 +17711,8 @@
             "ports": "Ports",
             "vault": "AI Vault",
             "workspaces": "Workspaces",
-            "prChecks": "PR Checks"
+            "prChecks": "PR Checks",
+            "stack": "Stacked PRs"
           },
           "right": {
             "panel": {
@@ -18403,6 +18404,16 @@
             "createInProgress": "Create PR in progress...",
             "workspaceHostUnresolved": "The workspace host is unresolved. Refresh the workspace and retry.",
             "branchDiscoveryFailed": "Branch discovery failed."
+          },
+          "stack": {
+            "refresh": "Refresh",
+            "noBranch": "Open a workspace on a branch.",
+            "loading": "Looking for open PRs…",
+            "empty": "No open PR for {{branch}}.",
+            "rowTitle": "Show #{{number}} against {{base}}",
+            "draft": "Draft",
+            "checkedOut": "checked out",
+            "openOnGitHub": "Open on GitHub"
           }
         }
       },
@@ -20394,7 +20405,8 @@
           "commitWithSubject": "Commit {{ref}}: {{subject}}",
           "commit": "Commit {{ref}}",
           "commitDiffFallback": "Commit diff",
-          "stagedChanges": "Staged Changes"
+          "stagedChanges": "Staged Changes",
+          "stackedPr": "PR #{{number}}: {{subject}}"
         },
         "conflictMarkers": {
           "currentChange": "Current change",
@@ -26373,6 +26385,65 @@
       "integrations": {
         "hostBadgeShowing": "Showing integrations from {{value0}}.",
         "hostBadgeLocalUnchanged": "Sign-ins on this computer are unchanged."
+      },
+      "java": {
+        "search": {
+          "title": "Java language server",
+          "description": "jdtls, Java home, Lombok, Bazel and VS Code Java extensions."
+        },
+        "status": {
+          "title": "Language server"
+        },
+        "reimport": "Resync projects",
+        "restart": "Restart",
+        "enabled": {
+          "description": "Go to definition and references resolve with Eclipse JDT LS (jdtls), as in VS Code. Off, or while it imports, Orca matches by name.",
+          "label": "Use the Java language server"
+        },
+        "none": "none",
+        "plugins": "Plugins",
+        "notFound": "jdtls was not found. Install it (brew install jdtls) or set its folder below, then Restart.",
+        "locations": "Locations",
+        "jdtlsHome": {
+          "description": "The folder with plugins/ and config_*. Empty: Homebrew's, then the one in VS Code's Java extension.",
+          "label": "jdtls folder"
+        },
+        "javaHome": {
+          "description": "The JDK that runs jdtls: 21 or newer (recent jdtls needs 25). Your projects can build with any JDK. Empty: the newest found.",
+          "label": "Java home"
+        },
+        "lombok": {
+          "description": "Makes Lombok-generated getters and builders resolve. Empty: the newest in ~/.m2.",
+          "label": "Lombok jar"
+        },
+        "memory": {
+          "description": "Heap of each server, like -Xmx. Large Bazel workspaces may need 4G or more.",
+          "invalid": "Use a size like 4G or 4096M.",
+          "label": "Maximum memory"
+        },
+        "extensions": {
+          "description": "jdtls plugins, such as Bazel support. For Bazel, list the directories to import in .eclipse/.bazelproject at the repository root; without it Orca does not start the server there.",
+          "label": "Extensions"
+        },
+        "vscode": {
+          "description": "Installed VS Code (or Cursor, Windsurf...) extensions that contribute Java plugins, as VS Code loads them.",
+          "label": "Load plugins from VS Code extensions"
+        },
+        "paths": {
+          "description": "One per line: a .jar, a folder of jars, or an unpacked VS Code extension folder (its contributes.javaExtensions).",
+          "label": "More plugins"
+        },
+        "bazelProject": {
+          "description": "Written as .eclipse/.bazelproject into each Bazel worktree that has none, before its server starts. Code outside these directories still opens from Bazel's jars; find references only searches inside them.",
+          "label": "Default Bazel project view"
+        },
+        "serverSettings": {
+          "description": "Java settings as in VS Code's settings.json, applied over Orca's defaults. Example: {\"java.import.exclusions\": [\"**/node_modules/**\"], \"java.bazel.log.level\": \"debug\"}",
+          "label": "Server settings (JSON)"
+        },
+        "title": "Java",
+        "description": "Java language server for go to definition and references.",
+        "pageDescription": "The Java language server behind go to definition and references, set up like VS Code. Applies to this computer."
       }
     },
     "agentChildRow": {
@@ -26788,6 +26859,36 @@
     "mobile": {
       "web": {
         "pairFromTerminal": "To pair a phone with this server, open a terminal and run `orca pair --mobile`."
+      }
+    },
+    "statusBar": {
+      "java": {
+        "item": "Java language server",
+        "logs": {
+          "all": "All",
+          "info": "Info+",
+          "warn": "Warnings+",
+          "error": "Errors",
+          "copy": "Copy",
+          "open": "Open logs folder",
+          "empty": "No log lines yet."
+        },
+        "state": {
+          "off": "off",
+          "starting": "starting",
+          "syncing": "syncing",
+          "ready": "ready",
+          "failed": "failed",
+          "stopped": "stopped",
+          "unavailable": "unavailable",
+          "notStarted": "not started"
+        },
+        "start": "Start now",
+        "elapsed": "Running for {{time}}",
+        "readyAfter": "Ready after {{time}}",
+        "projects": "{{count}} projects imported",
+        "aria": "Java: {{state}}",
+        "started": "Started {{seconds}} s ago"
       }
     }
   },
