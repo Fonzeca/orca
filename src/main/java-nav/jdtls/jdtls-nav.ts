@@ -1,11 +1,13 @@
+import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { JavaNavReference, JavaNavResult } from '../../../shared/java-nav/java-nav-ipc-types'
 import type { FileStamp } from '../java-root-index'
 import { readDestinationTexts } from '../java-nav-destination-texts'
 import { canonicalJavaPath, javaPathKey, relativeUnderRoot } from '../java-nav-path-identity'
-import { findJdtlsInstall, type JdtlsInstall } from './jdtls-install'
+import { findJdtlsInstall, javaNavSettings, type JdtlsInstall } from './jdtls-install'
+import { withOsgiEventApi } from './jdtls-osgi-event'
 import { JdtlsSession, type LspLocation } from './jdtls-session'
 
 // Each session is a JVM of a few hundred MB: keep only the most recently used roots alive.
@@ -16,6 +18,21 @@ const MAX_EXTERNAL_TEXTS = 5
 
 const sessions = new Map<string, JdtlsSession>()
 const failedAt = new Map<string, number>()
+const warnedNoProjectView = new Set<string>()
+
+const BAZEL_WORKSPACE_FILES = ['MODULE.bazel', 'WORKSPACE', 'WORKSPACE.bazel', 'REPO.bazel']
+
+/**
+ * Without .eclipse/.bazelproject the Bazel plugin writes one that imports the whole repository,
+ * which in a large monorepo takes hours: wait for the user's project view instead.
+ */
+function missingBazelProjectView(root: string, install: JdtlsInstall): boolean {
+  return (
+    install.bundles.some((jar) => /bazel/i.test(basename(jar))) &&
+    BAZEL_WORKSPACE_FILES.some((name) => existsSync(join(root, name))) &&
+    !existsSync(join(root, '.eclipse', '.bazelproject'))
+  )
+}
 
 function startSession(
   key: string,
@@ -41,7 +58,11 @@ export async function readyJdtlsSession(
   dataDir: string
 ): Promise<JdtlsSession | null> {
   // Opt-out, and UNC roots (WSL, network shares) that a Windows JVM cannot import reliably.
-  if (process.env.ORCA_JAVANAV_JDTLS === '0' || root.startsWith('\\\\')) {
+  if (
+    javaNavSettings().languageServer === false ||
+    process.env.ORCA_JAVANAV_JDTLS === '0' ||
+    root.startsWith('\\\\')
+  ) {
     return null
   }
   const key = javaPathKey(root)
@@ -50,10 +71,20 @@ export async function readyJdtlsSession(
     if (Date.now() - (failedAt.get(key) ?? 0) < RETRY_AFTER_FAILURE_MS) {
       return null
     }
-    const install = await findJdtlsInstall()
-    if (!install) {
+    const found = await findJdtlsInstall()
+    if (!found) {
       return null
     }
+    if (missingBazelProjectView(root, found)) {
+      if (!warnedNoProjectView.has(key)) {
+        warnedNoProjectView.add(key)
+        console.warn(
+          `[java-nav] ${root} is a Bazel workspace without .eclipse/.bazelproject: create it listing the directories to import (Settings → Java); using the built-in index`
+        )
+      }
+      return null
+    }
+    const install = await withOsgiEventApi(found, dataDir)
     // Another query may have started it while the install was being located.
     session = sessions.get(key) ?? startSession(key, root, install, dataDir)
   }
@@ -80,6 +111,20 @@ export function disposeJdtlsSessions(): void {
     session.dispose()
   }
   sessions.clear()
+  // A restart (new settings, or asked for) should not wait out a past failure.
+  failedAt.clear()
+  warnedNoProjectView.clear()
+}
+
+/** Settings → Java's view of the running servers. */
+export function jdtlsSessionStates(): { root: string; state: JdtlsSession['state'] }[] {
+  return [...sessions.values()].map((session) => ({ root: session.root, state: session.state }))
+}
+
+export function reimportJdtlsSessions(): void {
+  for (const session of sessions.values()) {
+    session.reimport()
+  }
 }
 
 export function jdtlsDataDir(userDataDir: string): string {

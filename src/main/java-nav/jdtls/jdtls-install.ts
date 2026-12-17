@@ -1,8 +1,13 @@
 import { execFile } from 'node:child_process'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
+import {
+  DEFAULT_JAVA_NAV_MAX_MEMORY,
+  isValidJavaNavMemory,
+  type JavaNavSettings
+} from '../../../shared/java-nav/java-nav-settings'
 
 const run = promisify(execFile)
 
@@ -14,17 +19,48 @@ export type JdtlsInstall = {
   launcherJar: string
   configDir: string
   lombokJar: string | null
+  /** jdtls plugins to load, e.g. Bazel support from a VS Code extension. */
+  bundles: string[]
+  maxMemory: string
 }
 
-/** jdtls itself needs Java 21+, whatever JDK the project compiles with. */
+/** jdtls needs Java 21+ (recent builds 25), whatever JDK the project compiles with: the newest found wins. */
 const MIN_JAVA = 21
 const exe = process.platform === 'win32' ? 'java.exe' : 'java'
 
-const ls = (dir: string): string[] => {
+let settings: JavaNavSettings = {}
+let cached: Promise<JdtlsInstall | null> | null = null
+
+/** Settings → Java; a change makes the next lookup start over. */
+export function setJavaNavSettings(next: JavaNavSettings | undefined): void {
+  // Paths as typed in Settings: trimmed, ~ is the home folder.
+  const path = (p: string | undefined): string | undefined =>
+    p?.trim() ? p.trim().replace(/^~(?=$|[\\/])/, homedir()) : undefined
+  settings = {
+    ...next,
+    jdtlsHome: path(next?.jdtlsHome),
+    javaHome: path(next?.javaHome),
+    lombokJar: path(next?.lombokJar),
+    extensionPaths: next?.extensionPaths?.map(path).filter((p): p is string => Boolean(p))
+  }
+  cached = null
+}
+
+export const javaNavSettings = (): JavaNavSettings => settings
+
+export const ls = (dir: string): string[] => {
   try {
     return readdirSync(dir)
   } catch {
     return []
+  }
+}
+
+const isDir = (path: string): boolean => {
+  try {
+    return statSync(path).isDirectory()
+  } catch {
+    return false
   }
 }
 
@@ -40,28 +76,41 @@ function configFolderName(): string {
   return process.platform === 'darwin' ? `config_mac${arm}` : `config_linux${arm}`
 }
 
-/** VS Code-family installs of Red Hat's Java extension, which ship jdtls, a JRE and Lombok. */
-function editorExtensionDirs(): string[] {
-  const roots = ['.vscode', '.vscode-insiders', '.cursor', '.windsurf', '.kiro', '.vscodium'].map(
-    (dir) => join(homedir(), dir, 'extensions')
+/** Where VS Code and its forks install extensions. */
+const editorExtensionRoots = (): string[] =>
+  ['.vscode', '.vscode-insiders', '.cursor', '.windsurf', '.kiro', '.vscodium'].map((dir) =>
+    join(homedir(), dir, 'extensions')
   )
-  return roots.flatMap((root) =>
-    newestFirst(ls(root).filter((name) => name.startsWith('redhat.java-'))).map((name) =>
-      join(root, name)
-    )
-  )
+
+/** Installed extensions, newest version of each (folders are named publisher.name-version). */
+function installedEditorExtensions(): string[] {
+  return editorExtensionRoots().flatMap((root) => {
+    const newest = new Map<string, string>()
+    for (const name of newestFirst(ls(root))) {
+      const id = name.replace(/-\d[\w.+-]*$/, '').toLowerCase()
+      if (!newest.has(id)) {
+        newest.set(id, join(root, name))
+      }
+    }
+    return [...newest.values()]
+  })
 }
 
 function serverDirCandidates(): { serverDir: string; java?: string; lombok?: string }[] {
   const out: { serverDir: string; java?: string; lombok?: string }[] = []
-  if (process.env.JDTLS_HOME) {
-    out.push({ serverDir: process.env.JDTLS_HOME })
+  for (const dir of [settings.jdtlsHome, process.env.JDTLS_HOME]) {
+    if (dir?.trim()) {
+      out.push({ serverDir: dir.trim() })
+    }
   }
   // Homebrew: `brew install jdtls` (also installs a current OpenJDK, keg-only).
   for (const prefix of ['/opt/homebrew', '/usr/local']) {
     out.push({ serverDir: join(prefix, 'opt', 'jdtls', 'libexec') })
   }
-  for (const ext of editorExtensionDirs()) {
+  // Red Hat's Java extension ships jdtls, a JRE and Lombok.
+  for (const ext of installedEditorExtensions().filter((dir) =>
+    basename(dir).toLowerCase().startsWith('redhat.java-')
+  )) {
     const jre = newestFirst(ls(join(ext, 'jre')))[0]
     const lombok = newestFirst(ls(join(ext, 'lombok')).filter((n) => n.endsWith('.jar')))[0]
     out.push({
@@ -101,32 +150,46 @@ async function macJavaHome(): Promise<string | null> {
   }
 }
 
+/** A JDK home or the java executable itself. */
+const javaIn = (home: string): string => (isDir(home) ? join(home, 'bin', exe) : home)
+
 async function findJava(preferred: string | undefined): Promise<string | null> {
   const homes = [
+    settings.javaHome?.trim(),
     process.env.JDTLS_JAVA_HOME,
     '/opt/homebrew/opt/openjdk',
     '/usr/local/opt/openjdk',
     await macJavaHome(),
     process.env.JAVA_HOME
   ]
-  const candidates = [
+  const chosen = settings.javaHome?.trim() ? javaIn(settings.javaHome.trim()) : null
+  if (chosen && existsSync(chosen) && (await javaMajor(chosen)) >= MIN_JAVA) {
+    return chosen
+  }
+  const candidates = new Set([
     preferred,
-    ...homes.filter((home): home is string => Boolean(home)).map((home) => join(home, 'bin', exe)),
-    // Last resort: whatever `java` is on PATH (GUI apps on macOS get a minimal PATH).
+    ...homes.filter((home): home is string => Boolean(home)).map(javaIn),
+    // Also whatever `java` is on PATH (GUI apps on macOS get a minimal PATH).
     'java'
-  ]
+  ])
+  let best: { java: string; major: number } | null = null
   for (const java of candidates) {
-    if (java && (java === 'java' || existsSync(java)) && (await javaMajor(java)) >= MIN_JAVA) {
-      return java
+    if (java && (java === 'java' || existsSync(java))) {
+      const major = await javaMajor(java)
+      if (major >= MIN_JAVA && major > (best?.major ?? 0)) {
+        best = { java, major }
+      }
     }
   }
-  return null
+  return best?.java ?? null
 }
 
 /** Lombok as a javaagent makes jdtls see generated getters, builders, etc. */
 function findLombok(preferred: string | undefined): string | null {
-  if (process.env.JDTLS_LOMBOK && existsSync(process.env.JDTLS_LOMBOK)) {
-    return process.env.JDTLS_LOMBOK
+  for (const jar of [settings.lombokJar?.trim(), process.env.JDTLS_LOMBOK]) {
+    if (jar && existsSync(jar)) {
+      return jar
+    }
   }
   if (preferred) {
     return preferred
@@ -141,11 +204,68 @@ function findLombok(preferred: string | undefined): string | null {
   return null
 }
 
-let cached: Promise<JdtlsInstall | null> | null = null
+/** The jdtls plugins a VS Code extension declares, as VS Code's Java support loads them. */
+function javaExtensionsOf(extensionDir: string): string[] {
+  try {
+    const manifest = JSON.parse(readFileSync(join(extensionDir, 'package.json'), 'utf8')) as {
+      contributes?: { javaExtensions?: unknown }
+    }
+    const declared = manifest.contributes?.javaExtensions
+    return Array.isArray(declared)
+      ? declared
+          .filter((path): path is string => typeof path === 'string')
+          .map((path) => resolve(extensionDir, path))
+          .filter((path) => existsSync(path))
+      : []
+  } catch {
+    return []
+  }
+}
 
-/** Looks once per app run; null when no jdtls or no Java 21+ is installed. */
+/** A configured path: a jar, a VS Code extension folder, or a folder of jars. */
+function bundlesAt(path: string): string[] {
+  if (!isDir(path)) {
+    return existsSync(path) ? [path] : []
+  }
+  if (existsSync(join(path, 'package.json'))) {
+    return javaExtensionsOf(path)
+  }
+  return ls(path)
+    .filter((name) => name.endsWith('.jar'))
+    .map((name) => join(path, name))
+}
+
+function findBundles(): string[] {
+  const configured = (settings.extensionPaths ?? []).map((p) => p.trim()).filter(Boolean)
+  for (const path of configured.filter((p) => !existsSync(p))) {
+    console.warn(`[java-nav] Java extension path not found: ${path}`)
+  }
+  const fromEditors =
+    settings.vscodeExtensions === false ? [] : installedEditorExtensions().flatMap(javaExtensionsOf)
+  // The same plugin from two places would load twice; the configured one wins.
+  const byName = new Map<string, string>()
+  for (const jar of [...configured.flatMap(bundlesAt), ...fromEditors]) {
+    if (!byName.has(basename(jar))) {
+      byName.set(basename(jar), jar)
+    }
+  }
+  return [...byName.values()]
+}
+
+function maxMemory(): string {
+  const value = settings.maxMemory?.trim()
+  if (value && !isValidJavaNavMemory(value)) {
+    console.warn(`[java-nav] ignoring Java memory "${value}" (use e.g. 2G or 4096M)`)
+  }
+  return value && isValidJavaNavMemory(value) ? value : DEFAULT_JAVA_NAV_MAX_MEMORY
+}
+
+/** Looks once per settings change; null when no jdtls or no Java 21+ is installed. */
 export function findJdtlsInstall(): Promise<JdtlsInstall | null> {
   cached ??= (async () => {
+    if (settings.jdtlsHome?.trim() && !isDir(settings.jdtlsHome.trim())) {
+      console.warn(`[java-nav] jdtls folder from Settings not found: ${settings.jdtlsHome}`)
+    }
     for (const candidate of serverDirCandidates()) {
       const plugins = join(candidate.serverDir, 'plugins')
       const launcher = ls(plugins).find(
@@ -158,7 +278,7 @@ export function findJdtlsInstall(): Promise<JdtlsInstall | null> {
       const java = await findJava(candidate.java)
       if (!java) {
         console.warn(
-          `[java-nav] jdtls found in ${candidate.serverDir}, but no Java 21+ to run it (set JDTLS_JAVA_HOME); using the built-in index`
+          `[java-nav] jdtls found in ${candidate.serverDir}, but no Java 21+ to run it (Settings → Java); using the built-in index`
         )
         return null
       }
@@ -167,15 +287,17 @@ export function findJdtlsInstall(): Promise<JdtlsInstall | null> {
         serverDir: candidate.serverDir,
         launcherJar: join(plugins, launcher),
         configDir,
-        lombokJar: findLombok(candidate.lombok)
+        lombokJar: findLombok(candidate.lombok),
+        bundles: findBundles(),
+        maxMemory: maxMemory()
       }
       console.log(
-        `[java-nav] jdtls ${install.serverDir} on ${java}${install.lombokJar ? `, Lombok ${install.lombokJar}` : ', no Lombok'}`
+        `[java-nav] jdtls ${install.serverDir} on ${java}${install.lombokJar ? `, Lombok ${install.lombokJar}` : ', no Lombok'}, ${install.maxMemory} heap, ${install.bundles.length} plugins${install.bundles.length ? `: ${install.bundles.map((b) => basename(b)).join(', ')}` : ''}`
       )
       return install
     }
     console.warn(
-      '[java-nav] jdtls not found (brew install jdtls, or set JDTLS_HOME); using the built-in index'
+      '[java-nav] jdtls not found (brew install jdtls, or Settings → Java); using the built-in index'
     )
     return null
   })()

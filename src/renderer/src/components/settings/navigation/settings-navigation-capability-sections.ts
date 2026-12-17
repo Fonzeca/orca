@@ -12,6 +12,7 @@ import { GeneralHomeIcon } from '@/components/settings/page/general-home-icon'
 import { OrcaLogoSettingsIcon } from '@/components/settings/page/orca-logo-settings-icon'
 import { getOrchestrationPaneSearchEntries } from '@/components/settings/orchestration/orchestration-search'
 import { getVoicePaneSearchEntries } from '@/components/settings/voice/voice-pane-search'
+import { getJavaPaneSearchEntries } from '@/components/settings/java/java-search'
 import { getWorkspaceCleanupSettingsSearchEntries } from '@/components/settings/workspace-cleanup/workspace-cleanup-settings-search'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -21,6 +22,7 @@ import {
   Bot,
   BrushCleaning,
   CircleUserRound,
+  Coffee,
   Mic,
   MousePointerClick,
   Network,
@@ -139,6 +141,17 @@ export function buildCapabilitySettingsSections(
             ),
             icon: Mic,
             searchEntries: getVoicePaneSearchEntries(),
+            group: 'capabilities'
+          },
+          {
+            id: 'java',
+            title: t('components.settings.java.title', 'Java'),
+            description: t(
+              'components.settings.java.description',
+              'Java language server for go to definition and references.'
+            ),
+            icon: Coffee,
+            searchEntries: getJavaPaneSearchEntries(),
             group: 'capabilities'
           }
         ]

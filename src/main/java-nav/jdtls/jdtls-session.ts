@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { JdtlsInstall } from './jdtls-install'
+import { mergeSettings, parseJavaNavSettingsJson } from '../../../shared/java-nav/java-nav-settings'
+import { javaNavSettings, type JdtlsInstall } from './jdtls-install'
 import { LspConnection } from './lsp-connection'
 
 export type LspRange = {
@@ -17,7 +18,7 @@ export type WatchedFileChange = { path: string; kind: 'created' | 'changed' | 'd
 const QUERY_TIMEOUT_MS = 10_000
 const SHUTDOWN_GRACE_MS = 2000
 
-const SETTINGS = {
+const DEFAULT_SETTINGS = {
   java: {
     import: {
       maven: { enabled: true },
@@ -26,7 +27,10 @@ const SETTINGS = {
         '**/node_modules/**',
         '**/.metadata/**',
         '**/archetype-resources/**',
-        '**/META-INF/maven/**'
+        '**/META-INF/maven/**',
+        // Editor tooling and Bazel's output symlinks are not the user's projects.
+        '**/.vscode/**',
+        '**/bazel-*/**'
       ],
       // Eclipse's .project/.classpath/.settings go to jdtls' own data folder, not the user's repo.
       generatesMetadataFilesAtProjectRoot: false
@@ -37,6 +41,16 @@ const SETTINGS = {
     autobuild: { enabled: false },
     references: { includeDecompiledSources: true }
   }
+}
+
+/** The defaults under Settings → Java's server settings JSON. */
+function serverSettings(): Record<string, unknown> {
+  const parsed = parseJavaNavSettingsJson(javaNavSettings().settingsJson)
+  if ('error' in parsed) {
+    console.warn(`[java-nav] ignoring the Java server settings JSON: ${parsed.error}`)
+    return DEFAULT_SETTINGS
+  }
+  return mergeSettings(DEFAULT_SETTINGS, parsed.value)
 }
 
 const hashOf = (text: string): string =>
@@ -60,12 +74,13 @@ export class JdtlsSession {
   private readonly conn: LspConnection
   private readonly opened = new Map<string, { version: number; text: string }>()
   private readonly startedAt = Date.now()
+  private readonly settings = serverSettings()
   /** jdtls' last words, for the log when it stops. */
   private stderrTail = ''
 
   constructor(
     readonly root: string,
-    install: JdtlsInstall,
+    private readonly install: JdtlsInstall,
     /** Writable folder for jdtls' OSGi configuration and per-root workspace data. */
     dataDir: string,
     private readonly onExit: () => void
@@ -85,7 +100,7 @@ export class JdtlsSession {
       '-Dosgi.checkConfiguration=true',
       // Read at startup (the setting alone is not enough): keeps .project/.classpath/.settings out of the repo.
       '-Djava.import.generatesMetadataFilesAtProjectRoot=false',
-      '-Xmx2G',
+      `-Xmx${install.maxMemory}`,
       '-XX:+UseParallelGC',
       '--add-modules=ALL-SYSTEM',
       '--add-opens',
@@ -145,21 +160,28 @@ export class JdtlsSession {
         }
       },
       initializationOptions: {
-        bundles: [],
+        bundles: this.install.bundles,
         workspaceFolders: [rootUri],
-        settings: SETTINGS,
+        settings: this.settings,
         extendedClientCapabilities: { classFileContentsSupport: true }
       }
     })
     this.conn.notify('initialized', {})
-    this.conn.notify('workspace/didChangeConfiguration', { settings: SETTINGS })
+    this.conn.notify('workspace/didChangeConfiguration', { settings: this.settings })
   }
 
   private answerServer(method: string, params: unknown): unknown {
     if (method === 'workspace/configuration') {
       const items = (params as { items?: { section?: string }[] } | null)?.items ?? []
       return items.map((item) =>
-        item.section === 'java' ? SETTINGS.java : item.section ? null : SETTINGS
+        item.section
+          ? (item.section
+              .split('.')
+              .reduce<unknown>(
+                (node, key) => (node as Record<string, unknown> | undefined)?.[key],
+                this.settings
+              ) ?? null)
+          : this.settings
       )
     }
     if (method === 'workspace/applyEdit') {
@@ -262,6 +284,23 @@ export class JdtlsSession {
       return { uri, type: type[change.kind] }
     })
     this.conn.notify('workspace/didChangeWatchedFiles', { changes: events })
+  }
+
+  /**
+   * Re-reads the build: a Bazel sync when a Bazel plugin is loaded (after editing .bazelproject),
+   * otherwise a re-import of the Maven/Gradle projects.
+   */
+  reimport(): void {
+    if (this.state !== 'ready') {
+      return
+    }
+    const bazel = this.install.bundles.some((jar) => /bazel/i.test(jar))
+    const command = bazel ? 'java.bazel.syncProjects' : 'java.project.import'
+    console.log(`[java-nav] ${command} for ${this.root}`)
+    void this.conn
+      .request('workspace/executeCommand', { command, arguments: [] })
+      .then(() => console.log(`[java-nav] ${command} finished for ${this.root}`))
+      .catch((error: unknown) => console.warn(`[java-nav] ${command} failed: ${String(error)}`))
   }
 
   dispose(): void {

@@ -7,6 +7,7 @@ import { ComputerUsePane } from '../computer-use/ComputerUsePane'
 import { LinearAgentSkillPane } from '../skills/linear/LinearAgentSkillPane'
 import { OrchestrationPane } from '../orchestration/OrchestrationPane'
 import { VoicePane } from '../voice/VoicePane'
+import { JavaPane } from '../java/JavaPane'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { McpServersSettings } from '../mcp-servers/McpServersSettings'
 import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
@@ -241,6 +242,20 @@ export function renderDesktopCapabilitySettingsSections(
             updateSettings={model.updateSettings}
             writeSourceControlAiSettings={context.interactions.writeSourceControlAiSettingsOrThrow}
           />
+        ) : null}
+      </SettingsSection>
+
+      <SettingsSection
+        id="java"
+        title={t('components.settings.java.title', 'Java')}
+        description={t(
+          'components.settings.java.pageDescription',
+          'The Java language server behind go to definition and references, set up like VS Code. Applies to this computer.'
+        )}
+        searchEntries={navigation.getSectionSearchEntries('java')}
+      >
+        {view.isSectionMounted('java') ? (
+          <JavaPane settings={model.settings} updateSettings={model.updateSettings} />
         ) : null}
       </SettingsSection>
     </>

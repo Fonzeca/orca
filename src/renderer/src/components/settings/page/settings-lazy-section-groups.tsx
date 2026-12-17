@@ -28,7 +28,8 @@ const CAPABILITY_SECTIONS = new Set([
   'orchestration',
   'linear',
   'computer-use',
-  'voice'
+  'voice',
+  'java'
 ])
 
 const SETUP_WORKFLOW_SECTIONS = new Set([

@@ -34,8 +34,25 @@ export type JavaNavResult<T> = {
   truncated?: boolean
 }
 
+/** What Settings → Java shows: the server found with the current settings, and the ones running. */
+export type JavaNavStatus = {
+  install: {
+    serverDir: string
+    java: string
+    lombokJar: string | null
+    bundles: string[]
+    maxMemory: string
+  } | null
+  sessions: { root: string; state: 'starting' | 'ready' | 'failed' | 'stopped' }[]
+}
+
 export type JavaNavApi = {
   definition: (query: JavaNavQuery) => Promise<JavaNavResult<JavaNavLocation>>
   references: (query: JavaNavQuery) => Promise<JavaNavResult<JavaNavReference>>
   cancel: (requestToken: string) => Promise<void>
+  status: () => Promise<JavaNavStatus>
+  /** Stops the servers; each starts again, with the current settings, on its next query. */
+  restart: () => Promise<void>
+  /** Re-reads the build of the running servers (a Bazel sync after editing .bazelproject). */
+  reimport: () => Promise<void>
 }
