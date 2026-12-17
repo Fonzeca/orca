@@ -11,21 +11,21 @@ export type JavaNavQuery = {
   requestToken?: string
 }
 
-export type JavaNavLocation = JavaLocation & {
-  /** Posix-separated path under rootPath. */
+export type JavaNavReference = {
+  /** Absolute path; for an external hit, an opaque id that keys `texts`. */
+  filePath: string
+  /** Posix-separated path under rootPath; for an external hit, a display path. */
   relativePath: string
   /** The file of the query itself: the renderer answers with the source model's own URI. */
-  self: boolean
-}
-
-export type JavaNavReference = {
-  filePath: string
-  relativePath: string
   self: boolean
   line: number
   column: number
   endColumn: number
+  /** Outside the workspace (JDK or library class): shown read-only, never opened as a tab. */
+  external?: boolean
 }
+
+export type JavaNavLocation = JavaNavReference & Partial<Omit<JavaLocation, keyof JavaNavReference>>
 
 export type JavaNavResult<T> = {
   locations: T[]

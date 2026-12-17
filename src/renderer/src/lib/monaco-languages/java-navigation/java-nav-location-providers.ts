@@ -17,6 +17,16 @@ type Hit = {
   line: number
   column: number
   endColumn: number
+  external?: boolean
+}
+
+/** Where each model last asked for a definition: Cmd+Click doesn't move the cursor there. */
+const definitionOrigins = new WeakMap<Monaco.editor.ITextModel, Monaco.IPosition>()
+
+export function lastDefinitionOrigin(
+  model: Monaco.editor.ITextModel
+): Monaco.IPosition | undefined {
+  return definitionOrigins.get(model)
 }
 
 function toLocations(
@@ -29,7 +39,13 @@ function toLocations(
     // The source model's own URI makes Monaco reveal inside the same editor or diff.
     uri: hit.self
       ? model.uri
-      : ensureJavaNavDestinationModel(monaco, target, hit.relativePath, result.texts[hit.filePath]),
+      : ensureJavaNavDestinationModel(
+          monaco,
+          target,
+          hit.relativePath,
+          result.texts[hit.filePath],
+          hit.external
+        ),
     range: {
       startLineNumber: hit.line,
       startColumn: hit.column,
@@ -42,6 +58,7 @@ function toLocations(
 export function registerJavaLocationProviders(monaco: MonacoModule): void {
   monaco.languages.registerDefinitionProvider('java', {
     provideDefinition: async (model, position, token) => {
+      definitionOrigins.set(model, position)
       const answer = await queryJavaNav<JavaNavLocation>('definition', model, position, token)
       return answer ? toLocations(monaco, model, answer.target, answer.result) : []
     }

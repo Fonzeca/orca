@@ -14,6 +14,8 @@ export type JavaNavDestination = {
   relativePath: string
   filePath: string
   usedAt: number
+  /** JDK or library source: no workspace file to open. */
+  external: boolean
 }
 
 const destinationsByUri = new Map<string, JavaNavDestination>()
@@ -43,19 +45,28 @@ export function ensureJavaNavDestinationModel(
   monaco: MonacoModule,
   origin: JavaNavTarget,
   relativePath: string,
-  text: string
+  text: string,
+  external = false
 ): Monaco.Uri {
-  const filePath = joinPath(origin.rootPath, relativePath)
+  // External hits carry a display path (jar/package/Class.java), not a workspace path.
+  const filePath = external ? relativePath : joinPath(origin.rootPath, relativePath)
   const uri = monaco.Uri.from({
     scheme: JAVA_NAV_SCHEME,
-    path: `/${filePath.replaceAll('\\', '/')}`
+    authority: external ? 'external' : '',
+    path: `/${filePath.replaceAll('\\', '/').replace(/^\/+/, '')}`
   })
   const key = uri.toString()
   const model = monaco.editor.getModel(uri) ?? monaco.editor.createModel(text, 'java', uri)
   if (model.getValue() !== text) {
     model.setValue(text)
   }
-  const destination = { worktreeId: origin.worktreeId, relativePath, filePath, usedAt: Date.now() }
+  const destination = {
+    worktreeId: origin.worktreeId,
+    relativePath,
+    filePath,
+    usedAt: Date.now(),
+    external
+  }
   setJavaNavSource(model, { worktreeId: origin.worktreeId, relativePath })
   destinationsByUri.delete(key)
   destinationsByUri.set(key, destination)

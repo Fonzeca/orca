@@ -1,6 +1,10 @@
-import { ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { app, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
-import type { JavaNavQuery, JavaNavResult } from '../../shared/java-nav/java-nav-ipc-types'
+import type {
+  JavaNavQuery,
+  JavaNavReference,
+  JavaNavResult
+} from '../../shared/java-nav/java-nav-ipc-types'
 import { resolveDesktopAuthorizedPath } from './filesystem/access/local-file-access-resolution'
 import { listQuickOpenFiles } from './filesystem/search/filesystem-list-files'
 import { createSenderScopedRequestCancellations } from './renderer-requests/sender-scoped-request-cancellation'
@@ -13,6 +17,13 @@ import { JavaRootIndex, getJavaRootIndex } from '../java-nav/java-root-index'
 import { queryJavaDefinition } from '../java-nav/java-definition-query'
 import { queryJavaReferences, type JavaTextSearch } from '../java-nav/java-references-query'
 import {
+  answerWithJdtls,
+  disposeJdtlsSessions,
+  jdtlsDataDir,
+  peekJdtlsSession,
+  readyJdtlsSession
+} from '../java-nav/jdtls/jdtls-nav'
+import {
   absoluteUnderRoot,
   javaPathKey,
   nestedRootsUnder,
@@ -20,6 +31,9 @@ import {
 } from '../java-nav/java-nav-path-identity'
 
 const MAX_FILES_PER_ROOT = 30_000
+// Destination texts shipped per answer: definitions back hover previews, so they stay small.
+const MAX_DEFINITION_FILES = 5
+const MAX_REFERENCE_FILES = 20
 const MAX_TEXT_LENGTH = 2_000_000
 const EMPTY = { locations: [], texts: {} }
 
@@ -34,19 +48,47 @@ function isValidQuery(query: JavaNavQuery): boolean {
   )
 }
 
+type QueryContext = {
+  root: string
+  selfPath: string
+  selfRelativePath: string
+  rootIndex: JavaRootIndex
+  signal: AbortSignal | undefined
+}
+
+/** The language server's answer when it is ready and finds something; null falls back to the index. */
+async function viaJdtls(
+  kind: 'definition' | 'references',
+  query: JavaNavQuery,
+  ctx: QueryContext
+): Promise<JavaNavResult<JavaNavReference> | null> {
+  ctx.rootIndex.onChange = (changes) => peekJdtlsSession(ctx.root)?.filesChanged(changes)
+  const session = await readyJdtlsSession(ctx.root, jdtlsDataDir(app.getPath('userData')))
+  if (!session) {
+    return null
+  }
+  const answer = await answerWithJdtls(session, kind, {
+    root: ctx.root,
+    selfPath: ctx.selfPath,
+    text: query.text,
+    line: query.line,
+    column: query.column,
+    maxDestinationFiles: kind === 'definition' ? MAX_DEFINITION_FILES : MAX_REFERENCE_FILES,
+    signal: ctx.signal,
+    toFsPath: windowsFsPath,
+    stampOf: (path) => ctx.rootIndex.stampOf(path)
+  })
+  return answer && answer.locations.length > 0 ? answer : null
+}
+
 export function registerJavaNavHandlers(store: Store): void {
   const requests = createSenderScopedRequestCancellations()
+  app.once('will-quit', disposeJdtlsSessions)
 
   const run = async <T>(
     event: IpcMainInvokeEvent,
     query: JavaNavQuery,
-    answer: (ctx: {
-      root: string
-      selfPath: string
-      selfRelativePath: string
-      rootIndex: JavaRootIndex
-      signal: AbortSignal | undefined
-    }) => Promise<JavaNavResult<T>>
+    answer: (ctx: QueryContext) => Promise<JavaNavResult<T>>
   ): Promise<JavaNavResult<T>> => {
     const controller = requests.begin(event, query?.requestToken)
     try {
@@ -101,21 +143,30 @@ export function registerJavaNavHandlers(store: Store): void {
   })
 
   ipcMain.handle('javaNav:definition', (event, query: JavaNavQuery) =>
-    run(event, query, ({ root, selfPath, rootIndex }) =>
-      queryJavaDefinition({
-        rootIndex,
-        root,
-        selfPath,
-        text: query.text,
-        line: query.line,
-        column: query.column,
-        toFsPath: windowsFsPath
-      })
+    run(
+      event,
+      query,
+      async (ctx) =>
+        (await viaJdtls('definition', query, ctx)) ??
+        queryJavaDefinition({
+          rootIndex: ctx.rootIndex,
+          root: ctx.root,
+          selfPath: ctx.selfPath,
+          text: query.text,
+          line: query.line,
+          column: query.column,
+          toFsPath: windowsFsPath
+        })
     )
   )
 
   ipcMain.handle('javaNav:references', (event, query: JavaNavQuery) =>
-    run(event, query, ({ root, selfPath, selfRelativePath, rootIndex, signal }) => {
+    run(event, query, async (ctx) => {
+      const semantic = await viaJdtls('references', query, ctx)
+      if (semantic) {
+        return semantic
+      }
+      const { root, selfPath, selfRelativePath, rootIndex, signal } = ctx
       const { wslDistro, wslDistroForOutput } = resolveBundledRipgrepWslRouting(
         root,
         getLocalGitOptionsForRegisteredWorktree(store, query.rootPath, root).wslDistro

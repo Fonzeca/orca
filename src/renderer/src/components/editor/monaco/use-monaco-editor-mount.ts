@@ -156,7 +156,7 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
       }
 
       setupCopy(editorInstance, monaco, filePath, propsRef)
-      attachJavaNavigation(monaco, editorInstance, {
+      attachJavaNavigation(editorInstance, {
         worktreeId,
         relativePath: propsRef.current.relativePath
       })

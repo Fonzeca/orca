@@ -26,6 +26,10 @@ export class JavaRootIndex {
   private sweeping: Promise<void> | null = null
   private built = false
   private lastSweepAt = 0
+  /** Disk changes seen after the first build (the language server misses edits made outside Orca). */
+  onChange:
+    | ((changes: { path: string; kind: 'created' | 'changed' | 'deleted' }[]) => void)
+    | null = null
 
   constructor(
     private readonly root: string,
@@ -82,10 +86,12 @@ export class JavaRootIndex {
     // Sorted and applied in order, so the index (and the order of ambiguous answers) is stable.
     const paths = (await this.listFiles()).map((rel) => absoluteUnderRoot(this.root, rel)).sort()
     const live = new Set(paths)
-    for (const known of this.stamps.keys()) {
-      if (!live.has(known)) {
-        this.drop(known)
-      }
+    const removed = [...this.stamps.keys()].filter((known) => !live.has(known))
+    for (const known of removed) {
+      this.drop(known)
+    }
+    if (this.built && removed.length > 0) {
+      this.onChange?.(removed.map((path) => ({ path, kind: 'deleted' })))
     }
     for (let i = 0; i < paths.length; i += BATCH_SIZE) {
       await this.refreshBatch(paths.slice(i, i + BATCH_SIZE))
@@ -103,17 +109,23 @@ export class JavaRootIndex {
   /** Reads concurrently but applies in the given order. */
   private async refreshBatch(paths: string[]): Promise<boolean> {
     const loaded = await Promise.all(paths.map((path) => this.load(path)))
-    let changed = false
+    const changes: { path: string; kind: 'created' | 'changed' | 'deleted' }[] = []
     for (const file of loaded) {
       if (file.kind === 'drop') {
-        changed = this.drop(file.path) || changed
+        if (this.drop(file.path)) {
+          changes.push({ path: file.path, kind: 'deleted' })
+        }
       } else if (file.kind === 'set') {
+        const kind = this.stamps.has(file.path) ? 'changed' : 'created'
         this.index.setFile(file.path, file.text)
         this.stamps.set(file.path, file.stamp)
-        changed = true
+        changes.push({ path: file.path, kind })
       }
     }
-    return changed
+    if (this.built && changes.length > 0) {
+      this.onChange?.(changes)
+    }
+    return changes.length > 0
   }
 
   private async load(path: string): Promise<LoadedFile> {

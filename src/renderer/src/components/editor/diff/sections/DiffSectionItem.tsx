@@ -186,8 +186,8 @@ export const DiffSectionItem = memo(function DiffSectionItem({
     setSectionHeights
   })
 
-  const handleMount: DiffOnMount = (editor, monaco) => {
-    attachJavaNavigationToDiff(monaco, editor, { worktreeId, relativePath: section.path })
+  const handleMount: DiffOnMount = (editor, _monaco) => {
+    attachJavaNavigationToDiff(editor, { worktreeId, relativePath: section.path })
     diffEditorRef.current = editor
     lineNumberOptionsSubRef.current?.dispose()
     lineNumberOptionsSubRef.current = applyDiffEditorLineNumberOptions(editor, sideBySide)

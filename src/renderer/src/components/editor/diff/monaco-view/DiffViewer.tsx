@@ -307,7 +307,7 @@ export default function DiffViewer({
       setupCopy(modifiedEditor, monaco, filePath, propsRef)
       diffHistoryCleanupRef.current?.()
       diffHistoryCleanupRef.current = installMonacoDiffHistoryBindings(diffEditor)
-      attachJavaNavigationToDiff(monaco, diffEditor, { worktreeId, relativePath })
+      attachJavaNavigationToDiff(diffEditor, { worktreeId, relativePath })
       setModifiedEditor(modifiedEditor)
 
       if (editable) {

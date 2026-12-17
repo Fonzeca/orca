@@ -2,8 +2,12 @@ import type * as Monaco from 'monaco-editor'
 import { useAppStore } from '@/store/index'
 import { scheduleEditorLineReveal } from '@/store/slices/editor/focus/editor-focus-reveal'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import { pushJavaNavBackEntry } from './java-nav-back-stack'
+import {
+  buildEditorOriginLocation,
+  recordNavigationHistoryJump
+} from '@/lib/editor/navigation/monaco-navigation-history-controller'
 import { findJavaNavDestination } from './java-nav-destination-models'
+import { lastDefinitionOrigin } from './java-nav-location-providers'
 
 type MonacoModule = Pick<typeof Monaco, 'editor'>
 
@@ -21,16 +25,35 @@ export function registerJavaNavEditorOpener(monaco: MonacoModule): void {
   monaco.editor.registerEditorOpener({
     openCodeEditor: (source, resource, selectionOrPosition) => {
       const destination = findJavaNavDestination(resource)
-      const sourceUri = source.getModel()?.uri
+      const sourceModel = source.getModel()
+      if (destination?.external && sourceModel) {
+        // A JDK/library class has no tab to open: show it in a peek at the clicked symbol instead.
+        const origin = lastDefinitionOrigin(sourceModel)
+        if (origin) {
+          source.setPosition(origin)
+        }
+        source.trigger('java-nav', 'editor.action.peekDefinition', null)
+        return true
+      }
+      const sourceUri = sourceModel?.uri
       if (!destination && sourceUri?.toString() !== resource.toString()) {
         return false
       }
-      pushJavaNavBackEntry(source)
       if (!destination) {
-        // Same file: the default opener reveals it within the editor or diff.
+        // Same file: Orca's own opener reveals it and records the jump in its history.
         return false
       }
       const [line, column] = startOf(selectionOrPosition)
+      // Orca's Go Back/Forward (Alt+Left/Right, Ctrl+- on macOS) walk this history.
+      recordNavigationHistoryJump(buildEditorOriginLocation(source), {
+        worktreeId: destination.worktreeId,
+        filePath: destination.filePath,
+        relativePath: destination.relativePath,
+        runtimeEnvironmentId: null,
+        line,
+        column,
+        mode: 'edit'
+      })
       const fileId = useAppStore.getState().openFile(
         {
           filePath: destination.filePath,
