@@ -86,7 +86,8 @@ export function registerExtraNavigationProviders(
   monaco: typeof Monaco,
   deps: RegisterExtraProvidersDeps
 ): Monaco.IDisposable[] {
-  const languages = [...SUPPORTED_NAVIGATION_MONACO_LANGUAGES]
+  // JavaNav: Java outline and references come from java-navigation; Monaco would merge both lists.
+  const languages = SUPPORTED_NAVIGATION_MONACO_LANGUAGES.filter((id) => id !== 'java')
 
   const docSymbolDisposable = monaco.languages.registerDocumentSymbolProvider(languages, {
     async provideDocumentSymbols(model, token) {

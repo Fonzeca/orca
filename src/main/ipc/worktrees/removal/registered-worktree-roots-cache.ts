@@ -322,3 +322,7 @@ export async function isPathAllowedByCanonicalRegisteredRoot(
   }
   return allowed
 }
+
+export function listRegisteredWorktreeRoots(): string[] {
+  return [...registeredWorktreeRoots]
+}

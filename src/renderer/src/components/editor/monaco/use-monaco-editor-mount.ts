@@ -26,6 +26,7 @@ import {
   requestStaleCacheReload,
   settleStaleCacheReload
 } from '../model-lifetime/buffer-text/editor-stale-mount-guard'
+import { attachJavaNavigation } from '@/lib/monaco-languages/java-navigation/attach-java-navigation'
 
 function ignoreCursorLine(): void {}
 
@@ -155,6 +156,10 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
       }
 
       setupCopy(editorInstance, monaco, filePath, propsRef)
+      attachJavaNavigation(monaco, editorInstance, {
+        worktreeId,
+        relativePath: propsRef.current.relativePath
+      })
       unregisterFileSearchSelectionRef.current?.()
       unregisterFileSearchSelectionRef.current = registerFileSearchSelectedTextProvider(() => {
         if (!editorInstance.hasTextFocus()) {

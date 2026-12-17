@@ -49,6 +49,7 @@ import { withoutByteOrderMark } from '../../../../../../shared/text/byte-order-m
 import { appStoreActions } from '@/store/actions'
 import { useEditorAutoFocusOwnerRef } from '../../commands/editor-command-owner-context'
 import { useMountedEditorPendingFocus } from '../../commands/pending-editor-focus-request'
+import { attachJavaNavigationToDiff } from '@/lib/monaco-languages/java-navigation/attach-java-navigation'
 
 export default function DiffViewer({
   modelKey,
@@ -306,6 +307,7 @@ export default function DiffViewer({
       setupCopy(modifiedEditor, monaco, filePath, propsRef)
       diffHistoryCleanupRef.current?.()
       diffHistoryCleanupRef.current = installMonacoDiffHistoryBindings(diffEditor)
+      attachJavaNavigationToDiff(monaco, diffEditor, { worktreeId, relativePath })
       setModifiedEditor(modifiedEditor)
 
       if (editable) {
@@ -346,6 +348,7 @@ export default function DiffViewer({
       viewStateId,
       worktreeId,
       filePath,
+      relativePath,
       sideBySide,
       registerDiffEditor,
       unregisterDiffEditor

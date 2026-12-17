@@ -29,6 +29,7 @@ import { DiffSectionSaveConflictBar } from './DiffSectionSaveConflictBar'
 import { onDiffModelEdit, useDiffModelLineEnding } from '../monaco-view/diff-model-line-ending'
 import { isEditableDiffSection } from './diff-section-types'
 import { appStoreActions } from '@/store/actions'
+import { attachJavaNavigationToDiff } from '@/lib/monaco-languages/java-navigation/attach-java-navigation'
 
 export const DiffSectionItem = memo(function DiffSectionItem({
   section,
@@ -185,7 +186,8 @@ export const DiffSectionItem = memo(function DiffSectionItem({
     setSectionHeights
   })
 
-  const handleMount: DiffOnMount = (editor, _monaco) => {
+  const handleMount: DiffOnMount = (editor, monaco) => {
+    attachJavaNavigationToDiff(monaco, editor, { worktreeId, relativePath: section.path })
     diffEditorRef.current = editor
     lineNumberOptionsSubRef.current?.dispose()
     lineNumberOptionsSubRef.current = applyDiffEditorLineNumberOptions(editor, sideBySide)

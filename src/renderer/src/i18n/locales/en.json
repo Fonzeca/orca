@@ -4652,6 +4652,11 @@
       },
       "workspacePorts": {
         "targetUnavailable": "Workspace ports are unavailable for this execution host."
+      },
+      "monacoLanguages": {
+        "javaNavigation": {
+          "goBack": "Go Back"
+        }
       }
     },
     "hooks": {

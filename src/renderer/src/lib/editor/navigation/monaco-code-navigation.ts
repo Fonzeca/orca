@@ -129,8 +129,9 @@ export function installMonacoCodeNavigation(monaco: typeof Monaco): () => void {
     }
   })
 
+  // JavaNav: Java definitions come from java-navigation (type-aware); Monaco would merge both lists.
   const definitionDisposable = monaco.languages.registerDefinitionProvider(
-    [...SUPPORTED_NAVIGATION_MONACO_LANGUAGES],
+    SUPPORTED_NAVIGATION_MONACO_LANGUAGES.filter((id) => id !== 'java'),
     {
       async provideDefinition(model, position, token, context?: { isPreview: boolean }) {
         if (token.isCancellationRequested || model.getValueLength() > MAX_PARSE_BYTES) {

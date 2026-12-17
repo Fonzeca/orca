@@ -18,6 +18,7 @@ import { registerJsonlLanguage } from '../../monaco-languages/register-jsonl'
 import { registerLeanLanguage } from '../../monaco-languages/register-lean'
 import { registerMakeLanguage } from '../../monaco-languages/register-make'
 import { registerMarkdownLanguage } from '../../monaco-languages/register-markdown'
+import { registerJavaNavigation } from '../../monaco-languages/java-navigation/register-java-navigation'
 import { registerNimLanguage } from '../../monaco-languages/register-nim'
 import { registerPythonLanguage } from '../../monaco-languages/register-python'
 import { registerQuartoLanguage } from '../../monaco-languages/register-quarto'
@@ -121,6 +122,7 @@ runMonacoSetupSteps([
   ['dotenv language registration', () => registerDotenvLanguage(monaco)],
   ['Quarto language registration', () => registerQuartoLanguage(monaco)],
   ['Markdown language registration', () => registerMarkdownLanguage(monaco)],
+  ['Java navigation', () => registerJavaNavigation(monaco)],
   ['shell Markdown alias registration', () => registerShellMarkdownAliases(monaco)],
   ['syntax overlays', () => registerSyntaxOverlays(monaco)],
   ['delayer cancellation guard', installMonacoDelayerCancellationGuard],
