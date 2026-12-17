@@ -157,16 +157,26 @@ export function findJdtlsInstall(): Promise<JdtlsInstall | null> {
       }
       const java = await findJava(candidate.java)
       if (!java) {
+        console.warn(
+          `[java-nav] jdtls found in ${candidate.serverDir}, but no Java 21+ to run it (set JDTLS_JAVA_HOME); using the built-in index`
+        )
         return null
       }
-      return {
+      const install = {
         java,
         serverDir: candidate.serverDir,
         launcherJar: join(plugins, launcher),
         configDir,
         lombokJar: findLombok(candidate.lombok)
       }
+      console.log(
+        `[java-nav] jdtls ${install.serverDir} on ${java}${install.lombokJar ? `, Lombok ${install.lombokJar}` : ', no Lombok'}`
+      )
+      return install
     }
+    console.warn(
+      '[java-nav] jdtls not found (brew install jdtls, or set JDTLS_HOME); using the built-in index'
+    )
     return null
   })()
   return cached

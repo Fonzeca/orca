@@ -59,6 +59,9 @@ export class JdtlsSession {
   private readonly child: ChildProcessWithoutNullStreams
   private readonly conn: LspConnection
   private readonly opened = new Map<string, { version: number; text: string }>()
+  private readonly startedAt = Date.now()
+  /** jdtls' last words, for the log when it stops. */
+  private stderrTail = ''
 
   constructor(
     readonly root: string,
@@ -98,7 +101,11 @@ export class JdtlsSession {
       workspace
     ]
     this.child = spawn(install.java, args, { cwd: root, windowsHide: true })
-    this.child.stderr.resume()
+    this.child.stderr.on('data', (chunk: Buffer) => {
+      this.stderrTail = (this.stderrTail + chunk.toString()).slice(-2000)
+    })
+    // jdtls' own log, with Maven import errors: <workspace>/.metadata/.log
+    console.log(`[java-nav] starting jdtls for ${root} (data ${workspace})`)
     this.conn = new LspConnection(this.child.stdout, this.child.stdin)
     this.conn.onRequest = (method, params) => this.answerServer(method, params)
     this.conn.onNotification = (method, params) => {
@@ -106,15 +113,17 @@ export class JdtlsSession {
       if (method === 'language/status' && (type === 'ServiceReady' || type === 'Started')) {
         if (this.state === 'starting') {
           this.state = 'ready'
+          const seconds = Math.round((Date.now() - this.startedAt) / 1000)
+          console.log(`[java-nav] jdtls ready for ${root} after ${seconds} s`)
         }
       } else if (method === 'language/status' && type === 'Error') {
-        this.fail()
+        this.fail(`error status: ${(params as { message?: string }).message ?? ''}`)
       }
     }
-    this.child.on('exit', () => this.fail())
-    this.child.on('error', () => this.fail())
-    this.child.stdin.on('error', () => this.fail())
-    void this.initialize().catch(() => this.fail())
+    this.child.on('exit', (code) => this.fail(`exited with code ${code}`))
+    this.child.on('error', (error) => this.fail(error.message))
+    this.child.stdin.on('error', (error) => this.fail(error.message))
+    void this.initialize().catch((error: unknown) => this.fail(`initialize: ${String(error)}`))
   }
 
   private async initialize(): Promise<void> {
@@ -159,10 +168,13 @@ export class JdtlsSession {
     return null
   }
 
-  private fail(): void {
+  private fail(reason: string): void {
     if (this.state === 'failed' || this.state === 'stopped') {
       return
     }
+    console.warn(
+      `[java-nav] jdtls stopped for ${this.root} (${reason}); using the built-in index, retrying in a minute${this.stderrTail ? `\n${this.stderrTail}` : ''}`
+    )
     this.state = 'failed'
     this.conn.close(new Error('jdtls exited'))
     this.child.kill()
