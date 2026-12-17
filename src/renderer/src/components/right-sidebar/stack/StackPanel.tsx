@@ -1,0 +1,212 @@
+import React, { useCallback, useEffect, useState } from 'react'
+import { ExternalLink, GitBranch, Layers, RefreshCw } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
+import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store/index'
+import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
+import type { StackedPr } from '../../../../../shared/stacked-prs/stacked-prs'
+
+const shortBranch = (ref: string | undefined): string => (ref ?? '').replace(/^refs\/heads\//, '')
+
+/**
+ * The open PRs stacked around the workspace's branch. Picking one shows what it changes against the PR
+ * below it (its parent), read from git without touching the workspace's checkout.
+ */
+export default function StackPanel(): React.JSX.Element {
+  const t = useTranslate()
+  const worktree = useActiveWorktree()
+  const worktreeId = worktree?.id
+  const worktreePath = worktree?.path
+  const branch = shortBranch(worktree?.branch)
+  const [stack, setStack] = useState<StackedPr[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [selected, setSelected] = useState<number | null>(null)
+  const [opening, setOpening] = useState<number | null>(null)
+  const [reloads, setReloads] = useState(0)
+
+  useEffect(() => {
+    const api = window.api.stackedPrs
+    if (!api || !worktreePath || !branch) {
+      return
+    }
+    let live = true
+    setStack(null)
+    setError(null)
+    void api.list({ worktreePath, branch }).then((result) => {
+      if (live) {
+        setStack(result.prs)
+        setError(result.error ?? null)
+      }
+    })
+    return () => {
+      live = false
+    }
+  }, [worktreePath, branch, reloads])
+
+  const openDiff = useCallback(
+    async (pr: StackedPr) => {
+      const api = window.api.stackedPrs
+      if (!api || !worktreeId || !worktreePath) {
+        return
+      }
+      setSelected(pr.number)
+      setOpening(pr.number)
+      try {
+        const { summary, entries } = await api.compare({
+          worktreePath,
+          baseRef: pr.baseRefName,
+          headRef: pr.headRefName
+        })
+        if (summary.status !== 'ready') {
+          toast.error(summary.errorMessage ?? `Could not compare ${pr.headRefName}`)
+          return
+        }
+        // Travels with the tab into its snapshot, so notes left on it name this PR.
+        const compare = {
+          ...summary,
+          stackedPr: {
+            number: pr.number,
+            url: pr.url,
+            headRef: pr.headRefName,
+            baseRef: pr.baseRefName
+          }
+        }
+        useAppStore
+          .getState()
+          .openCommitAllDiffs(worktreeId, worktreePath, compare, entries, pr.title)
+      } finally {
+        setOpening(null)
+      }
+    },
+    [worktreeId, worktreePath]
+  )
+
+  const header = (
+    <div className="flex items-center justify-between px-3 py-2">
+      <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        {t('auto.components.right.sidebar.index.stack', 'Stacked PRs')}
+      </span>
+      <Button
+        variant="ghost"
+        size="xs"
+        aria-label={t('auto.components.right.sidebar.stack.refresh', 'Refresh')}
+        onClick={() => setReloads((n) => n + 1)}
+      >
+        <RefreshCw className={cn(stack === null && !error && 'animate-spin')} />
+      </Button>
+    </div>
+  )
+
+  const message = (text: string): React.JSX.Element => (
+    <div className="flex flex-col h-full">
+      {header}
+      <div className="flex flex-col items-center px-4 pt-8 text-center text-muted-foreground">
+        <Layers size={28} className="mb-3 opacity-50" />
+        <p className="text-sm break-words">{text}</p>
+      </div>
+    </div>
+  )
+
+  if (!window.api.stackedPrs || !worktreePath || !branch) {
+    return message(
+      t('auto.components.right.sidebar.stack.noBranch', 'Open a workspace on a branch.')
+    )
+  }
+  if (error) {
+    return message(error)
+  }
+  if (stack === null) {
+    return message(t('auto.components.right.sidebar.stack.loading', 'Looking for open PRs…'))
+  }
+  if (stack.length === 0) {
+    return message(
+      t('auto.components.right.sidebar.stack.empty', 'No open PR for {{branch}}.', { branch })
+    )
+  }
+
+  // Top of the stack first, as stacking tools draw it; the trunk it sits on closes the list.
+  const rows = stack.toReversed()
+  return (
+    <div className="flex flex-col h-full overflow-y-auto">
+      {header}
+      <ul className="flex flex-col px-1.5 pb-2">
+        {rows.map((pr) => {
+          const here = pr.headRefName === branch
+          return (
+            <li key={pr.number}>
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => void openDiff(pr)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    void openDiff(pr)
+                  }
+                }}
+                title={t(
+                  'auto.components.right.sidebar.stack.rowTitle',
+                  'Show #{{number}} against {{base}}',
+                  { number: pr.number, base: pr.baseRefName }
+                )}
+                className={cn(
+                  'group flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 hover:bg-accent',
+                  selected === pr.number && 'bg-accent'
+                )}
+              >
+                <span
+                  className={cn(
+                    'mt-1 size-2 shrink-0 rounded-full border border-muted-foreground',
+                    here && 'border-primary bg-primary'
+                  )}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 text-sm">
+                    <span className="text-muted-foreground">#{pr.number}</span>
+                    <span className="truncate">{pr.title}</span>
+                  </div>
+                  <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <GitBranch className="size-3 shrink-0" />
+                    <span className="truncate">{pr.headRefName}</span>
+                    {pr.isDraft && (
+                      <span className="rounded border px-1 text-2xs">
+                        {t('auto.components.right.sidebar.stack.draft', 'Draft')}
+                      </span>
+                    )}
+                    {here && (
+                      <span className="rounded border border-primary px-1 text-2xs text-primary">
+                        {t('auto.components.right.sidebar.stack.checkedOut', 'checked out')}
+                      </span>
+                    )}
+                    {opening === pr.number && <RefreshCw className="size-3 animate-spin" />}
+                  </div>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  className="opacity-0 group-hover:opacity-100"
+                  aria-label={t(
+                    'auto.components.right.sidebar.stack.openOnGitHub',
+                    'Open on GitHub'
+                  )}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    void window.api.shell.openUrl(pr.url)
+                  }}
+                >
+                  <ExternalLink />
+                </Button>
+              </div>
+            </li>
+          )
+        })}
+        <li className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground">
+          <GitBranch className="size-3" />
+          {stack[0]!.baseRefName}
+        </li>
+      </ul>
+    </div>
+  )
+}

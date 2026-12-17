@@ -1,3 +1,5 @@
+import type { StackedPrRef } from '../stacked-prs/stacked-prs'
+
 // Persist line review notes on WorktreeMeta for existing orca-data.json storage and later agent handoff.
 export type DiffCommentSource = 'diff' | 'markdown'
 export type DiffReviewScope = 'unstaged' | 'staged' | 'branch'
@@ -39,6 +41,8 @@ export type DiffComment = {
   scope?: DiffReviewScope
   oldPath?: string
   diffIdentity?: string
+  /** Left on a stacked PR's diff against its parent, not on the workspace's own changes. */
+  stackedPr?: StackedPrRef
   // Reserved for future "comments on the original side" — always 'modified' in v1.
   side: 'modified'
 }

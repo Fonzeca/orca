@@ -217,9 +217,11 @@ export function createOpenCombinedDiff(
         contentOwner.runtimeEnvironmentId,
         contentOwner.operationProvenance?.generation.route.executionHostId ?? undefined
       )
-      const label = subject
-        ? `Commit ${commitCompare.compareRef}: ${subject}`
-        : `Commit ${commitCompare.compareRef}`
+      const label = commitCompare.stackedPr
+        ? `PR #${commitCompare.stackedPr.number}${subject ? `: ${subject}` : ''}`
+        : subject
+          ? `Commit ${commitCompare.compareRef}: ${subject}`
+          : `Commit ${commitCompare.compareRef}`
       const placementId = options?.placementWorkspaceId ?? worktreeId
       const intent = editorPlacementIntent(get, placementId)
       const groupId = resolveEditorOpenTargetGroupId(get(), placementId, options?.targetGroupId)

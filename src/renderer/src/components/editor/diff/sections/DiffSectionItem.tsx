@@ -39,6 +39,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
   isDark,
   sectionHeight,
   worktreeId,
+  stackedPr,
   noteSource = NO_RESOURCE_EVIDENCE,
   newModelLineEnding = null,
   loadSection,
@@ -79,8 +80,11 @@ export const DiffSectionItem = memo(function DiffSectionItem({
       section.path,
       lazyWorktreeHostFoldsUnicodeSpellings(worktreeId ?? null)
     )
-    return (allDiffComments ?? []).filter((c) => isDiffComment(c) && matchesPath(c.filePath))
-  }, [allDiffComments, section.path, worktreeId])
+    return (allDiffComments ?? []).filter(
+      (c) =>
+        isDiffComment(c) && matchesPath(c.filePath) && c.stackedPr?.number === stackedPr?.number
+    )
+  }, [allDiffComments, section.path, worktreeId, stackedPr?.number])
   const language = detectLanguage(section.path)
   const isEditable = isEditableDiffSection(section)
   const modelPathBase = useMemo(
@@ -131,10 +135,11 @@ export const DiffSectionItem = memo(function DiffSectionItem({
         onAddLineComment,
         target: { lineNumber, startLine },
         section,
-        worktreeId
+        worktreeId,
+        stackedPr
       })
     },
-    [commentOwner, addDiffComment, onAddLineComment, section, worktreeId]
+    [commentOwner, addDiffComment, onAddLineComment, section, worktreeId, stackedPr]
   )
 
   useDiffCommentDecorator({

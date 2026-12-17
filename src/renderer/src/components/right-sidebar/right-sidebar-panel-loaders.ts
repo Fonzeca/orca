@@ -5,6 +5,7 @@ export const rightSidebarPanelLoaders = {
   folderSourceControl: () => import('./folder-workspaces/FolderWorkspaceSourceControlPanel'),
   sourceControl: () => import('./source-control/panel/SourceControl'),
   checks: () => import('./checks-panel/ChecksPanel'),
+  stack: () => import('./stack/StackPanel'),
   ports: () => import('./ports/PortsPanel'),
   vault: () => import('./ai-vault/panel/AiVaultSidebarPanel'),
   workspaces: () => import('./folder-workspaces/FolderWorkspaceWorktreesPanel'),

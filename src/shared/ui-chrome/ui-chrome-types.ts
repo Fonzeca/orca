@@ -102,6 +102,7 @@ export const STATIC_RIGHT_SIDEBAR_TABS = [
   'pr-checks',
   'source-control',
   'checks',
+  'stack',
   'ports',
   'bot-activity',
   'bot-automations',

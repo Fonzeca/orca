@@ -14,6 +14,8 @@ export function getRightSidebarTabLabel(
       return t('auto.components.right.sidebar.index.sourceControl', 'Source Control')
     case 'checks':
       return t('auto.components.right.sidebar.index.checks', 'Checks')
+    case 'stack':
+      return t('auto.components.right.sidebar.index.stack', 'Stacked PRs')
     case 'ports':
       return t('auto.components.right.sidebar.index.ports', 'Ports')
     case 'vault':

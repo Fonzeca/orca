@@ -1,3 +1,4 @@
+import type { StackedPrRef } from '../../../../../../shared/stacked-prs/stacked-prs'
 import type { ChangedFileOpenTarget } from '@/lib/files/open/changed-file-view'
 import type { GitHubImageIntake } from '@/components/github/use-github-image-uploads'
 import type { WorkspaceResource } from '@/lib/workspace/ownership/workspace-copy-owner'
@@ -17,6 +18,8 @@ export type DiffSectionItemProps = {
   worktreeId?: string
   /** The combined diff's tab; its review notes belong to the copy it names. */
   noteSource?: WorkspaceResource
+  /** The stacked PR this diff shows; its notes stay apart from the workspace's own. */
+  stackedPr?: StackedPrRef
   /** The combined diff tab's new-file line ending, read once for all its editable sections. */
   newModelLineEnding?: EditorLineEnding | null
   loadSection: (index: number) => void

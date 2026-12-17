@@ -1,3 +1,4 @@
+import type { StackedPrRef } from '../../../../../../shared/stacked-prs/stacked-prs'
 import type { AppState } from '@/store/types'
 import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment-owner'
 import type { DiffSection } from './diff-section-types'
@@ -16,7 +17,8 @@ export async function submitDiffSectionComment({
   onAddLineComment,
   target,
   section,
-  worktreeId
+  worktreeId,
+  stackedPr
 }: {
   owner: DiffCommentOwner | null
   addDiffComment: AppState['addDiffComment']
@@ -32,6 +34,7 @@ export async function submitDiffSectionComment({
   target: DiffSectionCommentTarget
   section: DiffSection
   worktreeId?: string
+  stackedPr?: StackedPrRef
 }): Promise<boolean> {
   if (onAddLineComment) {
     return onAddLineComment(section, {
@@ -51,7 +54,8 @@ export async function submitDiffSectionComment({
     startLine: target.startLine,
     lineNumber: target.lineNumber,
     body,
-    side: 'modified'
+    side: 'modified',
+    ...(stackedPr ? { stackedPr } : {})
   })
   if (!result) {
     toast.error(translate('auto.components.editor.diffCommentSaveFailed', 'Failed to save comment'))

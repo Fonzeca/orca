@@ -91,6 +91,13 @@ export function getEditorDisplayLabel(
       : t('auto.components.editor.editorLabels.branchChangesBase', 'Branch Changes (base)')
   }
   if (source === 'combined-commit') {
+    const stackedPr = file.commitCompare?.stackedPr
+    if (stackedPr) {
+      return t('auto.components.editor.editorLabels.stackedPr', 'PR #{{number}}: {{subject}}', {
+        number: stackedPr.number,
+        subject: file.commitCompare?.subject ?? stackedPr.headRef
+      })
+    }
     if (file.commitCompare?.subject) {
       return t(
         'auto.components.editor.editorLabels.commitWithSubject',

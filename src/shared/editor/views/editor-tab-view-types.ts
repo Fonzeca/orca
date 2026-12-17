@@ -1,3 +1,4 @@
+import type { StackedPrRef } from '../../stacked-prs/stacked-prs'
 // Share nonplain editor views with runtime layout records and renderer open files.
 
 import type {
@@ -39,6 +40,8 @@ export type CommitCompareSnapshot = Pick<
   compareVersion: string
   subject?: string
   message?: string
+  /** Set when the tab shows a stacked PR against its parent PR. */
+  stackedPr?: StackedPrRef
 }
 
 export type CombinedDiffAlternate = {

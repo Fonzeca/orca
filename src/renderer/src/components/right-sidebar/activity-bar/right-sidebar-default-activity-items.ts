@@ -3,6 +3,7 @@ import {
   Files,
   GitBranch,
   House,
+  Layers,
   ListChecks,
   MessagesSquare,
   Plug,
@@ -134,6 +135,13 @@ export function getDefaultRightSidebarActivityItems({
       icon: ListChecks,
       title: t('auto.components.right.sidebar.index.83a10e3c44', 'Checks'),
       shortcut: checksShortcut === 'Unassigned' ? '' : checksShortcut,
+      gitOnly: true
+    },
+    {
+      id: 'stack',
+      icon: Layers,
+      title: t('auto.components.right.sidebar.index.stack', 'Stacked PRs'),
+      shortcut: '',
       gitOnly: true
     },
     {

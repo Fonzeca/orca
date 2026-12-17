@@ -1,3 +1,4 @@
+import type { StackedPrRef } from '../../../../../../shared/stacked-prs/stacked-prs'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { RecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
@@ -29,6 +30,7 @@ export type CommitCompareLike = Pick<
 > & {
   subject?: string
   message?: string
+  stackedPr?: StackedPrRef
 }
 
 // Check mode before filePath: OpenFile is not a discriminated union and conflict-review paths name roots, not files.

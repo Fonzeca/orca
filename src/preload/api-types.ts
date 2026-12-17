@@ -97,6 +97,7 @@ import type {
 import type { LinkPreviewApi } from './api/link-preview/link-preview-api'
 import type { WorkspaceSessionApi } from './api/workspaces/workspace-session-api'
 import type { JavaNavApi } from '../shared/java-nav/java-nav-ipc-types'
+import type { StackedPrsApi } from '../shared/stacked-prs/stacked-prs'
 import type {
   FolderWorkspacesApi,
   SparsePresetsApi,
@@ -210,6 +211,7 @@ export type PreloadApi = {
   /** Desktop only: an unmanaged ssh login to a host whose move is blocked. */
   plainSsh?: PlainSshTerminalApi
   javaNav?: JavaNavApi
+  stackedPrs?: StackedPrsApi
   /** COMPAT(legacy-relay-bridge): desktop-only, revisit 2027-01-15. */
   legacyRelayBridge?: LegacyRelayBridgeApi
   /** Desktop only: heavy background work paused after repeated crashes. */

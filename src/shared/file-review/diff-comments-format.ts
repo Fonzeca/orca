@@ -18,7 +18,15 @@ export function formatDiffComment(c: DiffComment): string {
         ? `Lines: ${c.startLine}-${c.lineNumber}`
         : `Line: ${c.lineNumber}`
   if (!isMarkdownComment(c)) {
-    return [`File: ${c.filePath}`, locationLabel, `User comment: "${escaped}"`].join('\n')
+    // The agent's checkout may be another branch of the stack: name the PR the line belongs to.
+    const stackedPr = c.stackedPr
+      ? [
+          `Stacked PR: #${c.stackedPr.number} (branch ${c.stackedPr.headRef}, diff against ${c.stackedPr.baseRef}) ${c.stackedPr.url}`
+        ]
+      : []
+    return [...stackedPr, `File: ${c.filePath}`, locationLabel, `User comment: "${escaped}"`].join(
+      '\n'
+    )
   }
   // Line numbers go stale once the file is edited; the text the note was left on still locates it.
   const excerpt = c.selectedText?.trim()

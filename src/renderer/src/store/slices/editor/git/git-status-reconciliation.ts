@@ -49,7 +49,8 @@ export function toCommitCompareSnapshot(
       ('subject' in compare && typeof compare.subject === 'string' ? compare.subject : undefined),
     message:
       message ??
-      ('message' in compare && typeof compare.message === 'string' ? compare.message : undefined)
+      ('message' in compare && typeof compare.message === 'string' ? compare.message : undefined),
+    ...('stackedPr' in compare && compare.stackedPr ? { stackedPr: compare.stackedPr } : {})
   }
 }
 
