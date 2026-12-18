@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { formatDiffComments } from '../file-review/diff-comments-format'
-import { openStackPrNumbers, stackForBranch, type StackedPr } from './stacked-prs'
+import { stackForBranch, stackLayers, type StackedPr } from './stacked-prs'
 
 const pr = (number: number, baseRefName: string, headRefName: string): StackedPr => ({
   number,
@@ -12,7 +12,7 @@ const pr = (number: number, baseRefName: string, headRefName: string): StackedPr
   baseRefName
 })
 
-const numbers = (prs: StackedPr[]): number[] => prs.map((p) => p.number)
+const numbers = (prs: StackedPr[]): (number | null)[] => prs.map((p) => p.number)
 
 describe('stackForBranch', () => {
   const prs = [pr(3, 'b', 'c'), pr(1, 'main', 'a'), pr(9, 'main', 'other'), pr(2, 'a', 'b')]
@@ -60,16 +60,40 @@ describe('review notes on a stacked PR', () => {
   })
 })
 
-describe('openStackPrNumbers', () => {
-  it('keeps the open PRs of a gh stack view, bottom first', () => {
+describe('stackLayers', () => {
+  it('keeps the unmerged branches of a gh stack view, pushed or not, each on the one below', () => {
     const view = {
+      trunk: 'main',
       branches: [
-        { name: 'feat/one', pr: { number: 11, state: 'MERGED' } },
+        { name: 'feat/one', isMerged: true, pr: { number: 11, state: 'MERGED' } },
         { name: 'feat/two', pr: { number: 12, state: 'OPEN' } },
         { name: 'feat/three', pr: null },
         { name: 'feat/four', pr: { number: 14, state: 'OPEN' } }
       ]
     }
-    expect(openStackPrNumbers(view)).toEqual([12, 14])
+    expect(stackLayers(view)).toEqual([
+      { branch: 'feat/two', parent: 'main', pr: 12 },
+      { branch: 'feat/three', parent: 'feat/two', pr: null },
+      { branch: 'feat/four', parent: 'feat/three', pr: 14 }
+    ])
+  })
+})
+
+describe('review notes on a branch not pushed yet', () => {
+  it('name the branch and its parent, with no PR', () => {
+    const [line] = formatDiffComments([
+      {
+        id: '1',
+        worktreeId: 'w',
+        filePath: 'src/Greeter.java',
+        source: 'diff',
+        lineNumber: 8,
+        body: 'x',
+        createdAt: 0,
+        side: 'modified',
+        stackedPr: { number: null, url: '', headRef: 'feat-c', baseRef: 'feat-b' }
+      }
+    ]).split('\n')
+    expect(line).toBe('Stacked branch (not pushed yet): feat-c (diff against feat-b)')
   })
 })

@@ -16884,7 +16884,8 @@
             "aiVaultSessionHistory": "Agentes",
             "folderWorkspaces": "Worktrees adjuntos",
             "parentPrChecks": "Checks de PR",
-            "creatingWorkspace": "Disponible cuando el espacio de trabajo esté listo"
+            "creatingWorkspace": "Disponible cuando el espacio de trabajo esté listo",
+            "stack": "PRs apilados"
           },
           "right": {
             "panel": {
@@ -17585,6 +17586,17 @@
             "createInProgress": "Creación del PR en curso...",
             "workspaceHostUnresolved": "No se ha podido resolver el host del espacio de trabajo. Actualiza el espacio de trabajo e inténtalo de nuevo.",
             "branchDiscoveryFailed": "No se pudieron detectar las ramas."
+          },
+          "stack": {
+            "refresh": "Actualizar",
+            "noBranch": "Abre un workspace en un branch.",
+            "loading": "Buscando PRs abiertos…",
+            "empty": "No hay PRs abiertos para {{branch}}.",
+            "draft": "Borrador",
+            "checkedOut": "actual",
+            "openOnGitHub": "Abrir en GitHub",
+            "rowTitleBranch": "Ver {{branch}} contra {{base}}",
+            "local": "sin pushear"
           }
         }
       },
@@ -19593,7 +19605,9 @@
           "commitWithSubject": "Commit {{ref}}: {{subject}}",
           "commit": "Commit {{ref}}",
           "commitDiffFallback": "Diff de commit",
-          "stagedChanges": "Cambios preparados"
+          "stagedChanges": "Cambios preparados",
+          "stackedPr": "PR #{{number}}: {{subject}}",
+          "stackedBranch": "{{branch}} (sin pushear)"
         },
         "conflictMarkers": {
           "currentChange": "Cambio actual",

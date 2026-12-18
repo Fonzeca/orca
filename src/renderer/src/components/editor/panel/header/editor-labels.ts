@@ -93,6 +93,11 @@ export function getEditorDisplayLabel(
   if (source === 'combined-commit') {
     const stackedPr = file.commitCompare?.stackedPr
     if (stackedPr) {
+      if (stackedPr.number === null) {
+        return t('auto.components.editor.editorLabels.stackedBranch', '{{branch}} (not pushed)', {
+          branch: stackedPr.headRef
+        })
+      }
       return t('auto.components.editor.editorLabels.stackedPr', 'PR #{{number}}: {{subject}}', {
         number: stackedPr.number,
         subject: file.commitCompare?.subject ?? stackedPr.headRef

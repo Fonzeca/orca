@@ -36,8 +36,8 @@ export default function StackPanel(): React.JSX.Element {
   const branch = shortBranch(worktree?.branch)
   const [stack, setStack] = useState<StackedPr[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [selected, setSelected] = useState<number | null>(null)
-  const [opening, setOpening] = useState<number | null>(null)
+  const [selected, setSelected] = useState<string | null>(null)
+  const [opening, setOpening] = useState<string | null>(null)
   const [reloads, setReloads] = useState(0)
   const forceReload = useRef(false)
 
@@ -76,8 +76,8 @@ export default function StackPanel(): React.JSX.Element {
       if (!api || !worktreeId || !worktreePath) {
         return
       }
-      setSelected(pr.number)
-      setOpening(pr.number)
+      setSelected(pr.headRefName)
+      setOpening(pr.headRefName)
       try {
         const { summary, entries } = await api.compare({
           worktreePath,
@@ -163,7 +163,7 @@ export default function StackPanel(): React.JSX.Element {
         {rows.map((pr) => {
           const here = pr.headRefName === branch
           return (
-            <li key={pr.number}>
+            <li key={pr.headRefName}>
               <div
                 role="button"
                 tabIndex={0}
@@ -175,13 +175,13 @@ export default function StackPanel(): React.JSX.Element {
                   }
                 }}
                 title={t(
-                  'auto.components.right.sidebar.stack.rowTitle',
-                  'Show #{{number}} against {{base}}',
-                  { number: pr.number, base: pr.baseRefName }
+                  'auto.components.right.sidebar.stack.rowTitleBranch',
+                  'Show {{branch}} against {{base}}',
+                  { branch: pr.headRefName, base: pr.baseRefName }
                 )}
                 className={cn(
                   'group flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 hover:bg-accent',
-                  selected === pr.number && 'bg-accent'
+                  selected === pr.headRefName && 'bg-accent'
                 )}
               >
                 <span
@@ -192,7 +192,13 @@ export default function StackPanel(): React.JSX.Element {
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 text-sm">
-                    <span className="text-muted-foreground">#{pr.number}</span>
+                    {pr.number === null ? (
+                      <span className="shrink-0 rounded border border-dashed px-1 text-2xs text-muted-foreground">
+                        {t('auto.components.right.sidebar.stack.local', 'not pushed')}
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">#{pr.number}</span>
+                    )}
                     <span className="truncate">{pr.title}</span>
                   </div>
                   <div className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -208,13 +214,14 @@ export default function StackPanel(): React.JSX.Element {
                         {t('auto.components.right.sidebar.stack.checkedOut', 'checked out')}
                       </span>
                     )}
-                    {opening === pr.number && <RefreshCw className="size-3 animate-spin" />}
+                    {opening === pr.headRefName && <RefreshCw className="size-3 animate-spin" />}
                   </div>
                 </div>
                 <Button
                   variant="ghost"
                   size="xs"
-                  className="opacity-0 group-hover:opacity-100"
+                  className={cn('opacity-0 group-hover:opacity-100', !pr.url && 'invisible')}
+                  disabled={!pr.url}
                   aria-label={t(
                     'auto.components.right.sidebar.stack.openOnGitHub',
                     'Open on GitHub'

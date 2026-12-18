@@ -21,7 +21,9 @@ export function formatDiffComment(c: DiffComment): string {
     // The agent's checkout may be another branch of the stack: name the PR the line belongs to.
     const stackedPr = c.stackedPr
       ? [
-          `Stacked PR: #${c.stackedPr.number} (branch ${c.stackedPr.headRef}, diff against ${c.stackedPr.baseRef}) ${c.stackedPr.url}`
+          c.stackedPr.number === null
+            ? `Stacked branch (not pushed yet): ${c.stackedPr.headRef} (diff against ${c.stackedPr.baseRef})`
+            : `Stacked PR: #${c.stackedPr.number} (branch ${c.stackedPr.headRef}, diff against ${c.stackedPr.baseRef}) ${c.stackedPr.url}`
         ]
       : []
     return [...stackedPr, `File: ${c.filePath}`, locationLabel, `User comment: "${escaped}"`].join(

@@ -1,8 +1,11 @@
 import type { GitCommitCompareResult } from '../git/diff/git-diff-compare-types'
 
-/** An open PR as `gh pr list --json` reports it. */
+/**
+ * An open PR as `gh pr list --json` reports it, or a branch of a gh-stack stack with no PR yet
+ * (`number` null, `url` empty): it exists only locally until pushed.
+ */
 export type StackedPr = {
-  number: number
+  number: number | null
   title: string
   url: string
   isDraft: boolean
@@ -13,7 +16,7 @@ export type StackedPr = {
 
 /** The stacked PR a diff tab (and the review notes left on it) belongs to. */
 export type StackedPrRef = {
-  number: number
+  number: number | null
   url: string
   headRef: string
   baseRef: string
@@ -34,12 +37,38 @@ export type StackedPrsApi = {
 
 /** What `gh stack view --json` (github/gh-stack) needs here: the stack's branches, bottom first. */
 export type GhStackView = {
-  branches: { name: string; pr?: { number: number; state: string } | null }[]
+  trunk: string
+  branches: {
+    name: string
+    isMerged?: boolean
+    pr?: { number: number; state: string } | null
+  }[]
 }
 
-/** The open PRs of the stack gh-stack tracks for the checked-out branch, bottom first. */
-export const openStackPrNumbers = (view: GhStackView): number[] =>
-  view.branches.flatMap((branch) => (branch.pr?.state === 'OPEN' ? [branch.pr.number] : []))
+export type StackLayer = { branch: string; parent: string; pr: number | null }
+
+/**
+ * The unmerged branches of the stack gh-stack tracks for the checked-out branch, bottom first, each
+ * on the one below it (the lowest on the trunk). Branches without a PR are kept: not pushed yet.
+ */
+export function stackLayers(view: GhStackView): StackLayer[] {
+  const layers: StackLayer[] = []
+  for (const branch of view.branches) {
+    if (branch.isMerged || (branch.pr && branch.pr.state !== 'OPEN')) {
+      continue
+    }
+    layers.push({
+      branch: branch.name,
+      parent: layers.at(-1)?.branch ?? view.trunk,
+      pr: branch.pr?.number ?? null
+    })
+  }
+  return layers
+}
+
+/** How a stacked PR is named in tabs and notes: its number, or its branch while it has no PR. */
+export const stackedPrLabel = (pr: { number: number | null; headRef: string }): string =>
+  pr.number === null ? pr.headRef : `PR #${pr.number}`
 
 /**
  * The chain of open PRs through `branch`: down through each PR's base while another PR heads it,
@@ -62,7 +91,7 @@ export function stackForBranch(prs: readonly StackedPr[], branch: string): Stack
   const above = (head: string): StackedPr | undefined =>
     prs
       .filter((pr) => pr.baseRefName === head && !seen.has(pr.number))
-      .sort((a, b) => a.number - b.number)[0]
+      .sort((a, b) => (a.number ?? 0) - (b.number ?? 0))[0]
   for (let next = above(current.headRefName); next; next = above(next.headRefName)) {
     stack.push(next)
     seen.add(next.number)

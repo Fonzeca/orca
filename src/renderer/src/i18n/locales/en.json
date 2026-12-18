@@ -18410,10 +18410,11 @@
             "noBranch": "Open a workspace on a branch.",
             "loading": "Looking for open PRs…",
             "empty": "No open PR for {{branch}}.",
-            "rowTitle": "Show #{{number}} against {{base}}",
             "draft": "Draft",
             "checkedOut": "checked out",
-            "openOnGitHub": "Open on GitHub"
+            "openOnGitHub": "Open on GitHub",
+            "rowTitleBranch": "Show {{branch}} against {{base}}",
+            "local": "not pushed"
           }
         }
       },
@@ -20406,7 +20407,8 @@
           "commit": "Commit {{ref}}",
           "commitDiffFallback": "Commit diff",
           "stagedChanges": "Staged Changes",
-          "stackedPr": "PR #{{number}}: {{subject}}"
+          "stackedPr": "PR #{{number}}: {{subject}}",
+          "stackedBranch": "{{branch}} (not pushed)"
         },
         "conflictMarkers": {
           "currentChange": "Current change",

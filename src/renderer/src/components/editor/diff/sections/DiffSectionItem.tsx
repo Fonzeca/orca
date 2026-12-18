@@ -82,9 +82,9 @@ export const DiffSectionItem = memo(function DiffSectionItem({
     )
     return (allDiffComments ?? []).filter(
       (c) =>
-        isDiffComment(c) && matchesPath(c.filePath) && c.stackedPr?.number === stackedPr?.number
+        isDiffComment(c) && matchesPath(c.filePath) && c.stackedPr?.headRef === stackedPr?.headRef
     )
-  }, [allDiffComments, section.path, worktreeId, stackedPr?.number])
+  }, [allDiffComments, section.path, worktreeId, stackedPr?.headRef])
   const language = detectLanguage(section.path)
   const isEditable = isEditableDiffSection(section)
   const modelPathBase = useMemo(

@@ -10,6 +10,7 @@ import { editorOpenOwner, qualifyEditorContentId } from './editor-open-owner'
 import { toBranchCompareSnapshot, toCommitCompareSnapshot } from './git-status-reconciliation'
 import { openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
 import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import { stackedPrLabel } from '../../../../../../shared/stacked-prs/stacked-prs'
 
 function hasCombinableBranchCompare(
   summary: GitBranchCompareSummary | null | undefined
@@ -218,7 +219,7 @@ export function createOpenCombinedDiff(
         contentOwner.operationProvenance?.generation.route.executionHostId ?? undefined
       )
       const label = commitCompare.stackedPr
-        ? `PR #${commitCompare.stackedPr.number}${subject ? `: ${subject}` : ''}`
+        ? `${stackedPrLabel(commitCompare.stackedPr)}${subject ? `: ${subject}` : ''}`
         : subject
           ? `Commit ${commitCompare.compareRef}: ${subject}`
           : `Commit ${commitCompare.compareRef}`
