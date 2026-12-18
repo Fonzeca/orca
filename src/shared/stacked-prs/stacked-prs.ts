@@ -32,6 +32,15 @@ export type StackedPrsApi = {
   }) => Promise<GitCommitCompareResult>
 }
 
+/** What `gh stack view --json` (github/gh-stack) needs here: the stack's branches, bottom first. */
+export type GhStackView = {
+  branches: { name: string; pr?: { number: number; state: string } | null }[]
+}
+
+/** The open PRs of the stack gh-stack tracks for the checked-out branch, bottom first. */
+export const openStackPrNumbers = (view: GhStackView): number[] =>
+  view.branches.flatMap((branch) => (branch.pr?.state === 'OPEN' ? [branch.pr.number] : []))
+
 /**
  * The chain of open PRs through `branch`: down through each PR's base while another PR heads it,
  * up through PRs based on each head. GitHub's native stacks chain the same way.

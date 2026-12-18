@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { formatDiffComments } from '../file-review/diff-comments-format'
-import { stackForBranch, type StackedPr } from './stacked-prs'
+import { openStackPrNumbers, stackForBranch, type StackedPr } from './stacked-prs'
 
 const pr = (number: number, baseRefName: string, headRefName: string): StackedPr => ({
   number,
@@ -57,5 +57,19 @@ describe('review notes on a stacked PR', () => {
         'User comment: "Rename farewell"'
       ].join('\n')
     )
+  })
+})
+
+describe('openStackPrNumbers', () => {
+  it('keeps the open PRs of a gh stack view, bottom first', () => {
+    const view = {
+      branches: [
+        { name: 'feat/one', pr: { number: 11, state: 'MERGED' } },
+        { name: 'feat/two', pr: { number: 12, state: 'OPEN' } },
+        { name: 'feat/three', pr: null },
+        { name: 'feat/four', pr: { number: 14, state: 'OPEN' } }
+      ]
+    }
+    expect(openStackPrNumbers(view)).toEqual([12, 14])
   })
 })

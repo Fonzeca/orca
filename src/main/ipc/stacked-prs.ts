@@ -2,7 +2,9 @@ import { ipcMain } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
 import type { GitCommitCompareResult } from '../../shared/git/diff/git-diff-compare-types'
 import {
+  openStackPrNumbers,
   stackForBranch,
+  type GhStackView,
   type StackedPr,
   type StackedPrsListResult
 } from '../../shared/stacked-prs/stacked-prs'
@@ -22,6 +24,44 @@ const errorText = (error: unknown): string =>
 // ponytail: PR branches are read from the `origin` remote; same-repo stacks only, as GitHub's own.
 const originRef = (branch: string): string => `refs/remotes/origin/${branch}`
 
+/**
+ * The stack around `branch`: gh-stack's own record when it tracks one (one `gh pr view` per PR),
+ * else the chain of the user's open PRs. Only the user's: big repos have far more than a page.
+ */
+async function listStack(cwd: string, wslDistro: string | undefined, branch: string) {
+  const gh = (args: string[]) => ghExecFileAsync(args, { cwd, wslDistro })
+  try {
+    const numbers = openStackPrNumbers(
+      JSON.parse((await gh(['stack', 'view', '--json'])).stdout) as GhStackView
+    )
+    if (numbers.length > 0) {
+      return await Promise.all(
+        numbers.map(
+          async (number) =>
+            JSON.parse(
+              (await gh(['pr', 'view', String(number), '--json', PR_FIELDS])).stdout
+            ) as StackedPr
+        )
+      )
+    }
+  } catch {
+    // No gh-stack extension, or the branch is in none of its stacks.
+  }
+  const { stdout } = await gh([
+    'pr',
+    'list',
+    '--state',
+    'open',
+    '--author',
+    '@me',
+    '--limit',
+    '200',
+    '--json',
+    PR_FIELDS
+  ])
+  return stackForBranch(JSON.parse(stdout) as StackedPr[], branch)
+}
+
 export function registerStackedPrsHandlers(store: Store): void {
   const worktree = async (requestedPath: string) => {
     const path = await resolveRegisteredWorktreePath(requestedPath, store)
@@ -37,16 +77,23 @@ export function registerStackedPrsHandlers(store: Store): void {
     ): Promise<StackedPrsListResult> => {
       try {
         const { path, options } = await worktree(args.worktreePath)
-        const [{ stdout }] = await Promise.all([
-          // gh reads the repo from the worktree's remotes and uses the user's own login.
-          ghExecFileAsync(
-            ['pr', 'list', '--state', 'open', '--limit', '200', '--json', PR_FIELDS],
-            { cwd: path, wslDistro: options.wslDistro }
-          ),
-          // The diffs read origin's copy of each PR branch, which may not exist locally.
-          gitExecFileAsync(['fetch', '--quiet', 'origin'], gitOptionsForWorktree(path, options))
-        ])
-        return { prs: stackForBranch(JSON.parse(stdout) as StackedPr[], args.branch) }
+        // gh reads the repo from the worktree's remotes and uses the user's own login.
+        const prs = await listStack(path, options.wslDistro, args.branch)
+        // The diffs read origin's copy of each PR branch and its parent. Only those: fetching all of
+        // origin takes minutes in a big monorepo. Explicit refspecs, for single-branch clones too.
+        const refs = new Set(prs.flatMap((pr) => [pr.baseRefName, pr.headRefName]))
+        if (refs.size > 0) {
+          await gitExecFileAsync(
+            [
+              'fetch',
+              '--quiet',
+              'origin',
+              ...[...refs].map((ref) => `+refs/heads/${ref}:${originRef(ref)}`)
+            ],
+            gitOptionsForWorktree(path, options)
+          )
+        }
+        return { prs }
       } catch (error) {
         return { prs: [], error: errorText(error) }
       }
