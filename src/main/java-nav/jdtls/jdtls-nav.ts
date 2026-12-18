@@ -7,7 +7,7 @@ import type { FileStamp } from '../java-root-index'
 import { readDestinationTexts } from '../java-nav-destination-texts'
 import { canonicalJavaPath, javaPathKey, relativeUnderRoot } from '../java-nav-path-identity'
 import { javaNavLog } from './java-nav-log'
-import { missingBazelProjectView, writeDefaultBazelProject } from './jdtls-bazel-project-view'
+import { missingBazelProjectView, provideBazelProject } from './jdtls-bazel-project-view'
 import { findJdtlsInstall, javaNavSettings, type JdtlsInstall } from './jdtls-install'
 import { withOsgiEventApi } from './jdtls-osgi-event'
 import { hashOf, JdtlsSession, type LspLocation } from './jdtls-session'
@@ -83,10 +83,10 @@ export async function readyJdtlsSession(
     if (!found) {
       return null
     }
-    if (missingBazelProjectView(root, found) && !writeDefaultBazelProject(root)) {
+    if (missingBazelProjectView(root, found) && !provideBazelProject(root)) {
       if (!notices.has(key)) {
         const message =
-          'Bazel workspace without .eclipse/.bazelproject: create it listing the directories to import, or set a default in Settings → Java'
+          'Bazel workspace without .eclipse/.bazelproject, here or in the main checkout: create it listing the directories to import, or set a default in Settings → Java'
         notices.set(key, { root, message })
         javaNavLog('warn', `${message}; using the built-in index`, root)
         changed()
