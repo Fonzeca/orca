@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { ExternalLink, GitBranch, Layers, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -9,6 +9,20 @@ import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-wor
 import type { StackedPr } from '../../../../../shared/stacked-prs/stacked-prs'
 
 const shortBranch = (ref: string | undefined): string => (ref ?? '').replace(/^refs\/heads\//, '')
+
+// The last stack found per worktree and branch, kept across restarts: listing runs gh once per PR
+// and fetches from origin, so it only runs again on Refresh (or when nothing is saved yet).
+const cacheKey = (worktreePath: string, branch: string): string =>
+  `orca.stackedPrs:${worktreePath}:${branch}`
+
+const savedStack = (key: string): StackedPr[] | null => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) ?? 'null') as unknown
+    return Array.isArray(saved) ? (saved as StackedPr[]) : null
+  } catch {
+    return null
+  }
+}
 
 /**
  * The open PRs stacked around the workspace's branch. Picking one shows what it changes against the PR
@@ -25,16 +39,27 @@ export default function StackPanel(): React.JSX.Element {
   const [selected, setSelected] = useState<number | null>(null)
   const [opening, setOpening] = useState<number | null>(null)
   const [reloads, setReloads] = useState(0)
+  const forceReload = useRef(false)
 
   useEffect(() => {
     const api = window.api.stackedPrs
     if (!api || !worktreePath || !branch) {
       return
     }
+    const key = cacheKey(worktreePath, branch)
+    const saved = forceReload.current ? null : savedStack(key)
+    forceReload.current = false
+    setError(null)
+    if (saved) {
+      setStack(saved)
+      return
+    }
     let live = true
     setStack(null)
-    setError(null)
     void api.list({ worktreePath, branch }).then((result) => {
+      if (!result.error) {
+        localStorage.setItem(key, JSON.stringify(result.prs))
+      }
       if (live) {
         setStack(result.prs)
         setError(result.error ?? null)
@@ -92,7 +117,10 @@ export default function StackPanel(): React.JSX.Element {
         variant="ghost"
         size="xs"
         aria-label={t('auto.components.right.sidebar.stack.refresh', 'Refresh')}
-        onClick={() => setReloads((n) => n + 1)}
+        onClick={() => {
+          forceReload.current = true
+          setReloads((n) => n + 1)
+        }}
       >
         <RefreshCw className={cn(stack === null && !error && 'animate-spin')} />
       </Button>
